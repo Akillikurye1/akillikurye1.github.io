@@ -188,7 +188,11 @@ function canliSayfa() {
   var d = Y.veri, z = simdi(), liste = takipListesi(), ac = aciklar();
   var bugun = tarihStr(z), bugunV = (d.yakinVardiyalar || []).filter(function (v) { return v.tarih === bugun; });
   var gec = liste.filter(function (t) { return t.sorun; }).length;
-  var h = '<div class="istat genis">' +
+  var ks = d.kayitsizVardiya || [];
+  var h = ks.length ? '<div class="kart kayitsiz-kart"><b>' + IK.uyari + ks.length + ' vardiyada şefin yazdığı kişi uygulamada kayıtlı değil</b>' + ks.slice(0, 5).map(function (v) {
+    return '<button class="kayitsiz-satir" data-is="vAtaAc" data-id="' + esc(v.id) + '"><span><b>' + esc(v.kurye) + '</b> · ' + esc(v.restoran) + '</span><span>' + esc(tarihGoster(v.tarih) + ' ' + v.bas + '–' + v.bit) + ' ›</span></button>';
+  }).join('') + '<p class="not-kucuk" style="margin:6px 0 0">Kuryeyi Kuryeler\'den ekle, sonra satıra dokunup vardiyaya bağla.</p></div>' : '';
+  h += '<div class="istat genis">' +
     '<div class="kutu vurgu"><div class="e">Şu an mesaide</div><div class="d">' + ac.length + '</div><div class="a">kurye</div></div>' +
     '<div class="kutu"><div class="e">Bugünkü vardiya</div><div class="d">' + bugunV.length + '</div><div class="a">' + bugunV.filter(function (v) { return v.mesai; }).length + ' kurye geldi</div></div>' +
     '<div class="kutu' + (gec ? ' sari' : '') + '"><div class="e">Dikkat</div><div class="d">' + gec + '</div><div class="a">geç kalan / uyarıyı görmeyen</div></div>' +
@@ -286,7 +290,7 @@ function vardiyaSayfa() {
 }
 function vardiyaChip(v) {
   var z = simdi();
-  if (!v.kuryeId) return ['Açık', 'c-turuncu'];
+  if (!v.kuryeId) return v.kaynak === 'Kayıtsız' ? ['Kayıtsız · şef yazdı', 'c-turuncu'] : ['Açık', 'c-turuncu'];
   if (v.kaynak === 'Arşiv' && !v.mesai) return ['Arşiv', 'c-pasif'];
   if (v.durum === 'İzinli') return ['İzinli', 'c-pasif'];
   if (v.durum === 'Gelmeyecek') return ['Gelmeyecek', 'c-red'];
@@ -298,6 +302,7 @@ function vardiyaChip(v) {
   if (v.vardi) return ['Vardı', 'c-onay'];
   if (v.geliyor) return ['Geliyor', 'c-onay'];
   if (v.gordu) return ['Gördü', 'c-onay'];
+  if (v.kaynak === 'Şef') return ['Şef ekledi', 'c-acik'];
   return null;
 }
 var SABLONLAR = [['08:00', '16:00'], ['09:00', '17:00'], ['10:00', '18:00'], ['12:00', '20:00'], ['14:00', '22:00'], ['16:00', '00:00'], ['18:00', '02:00']];

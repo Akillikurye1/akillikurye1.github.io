@@ -285,7 +285,10 @@ function vardiyaEylemHtml(t) {
   if (!b.length) return '';
   return '<div class="eylem-satir">' + b.map(function (x) { return '<button class="metin-btn" data-is="' + x[0] + '" data-id="' + esc(x[2]) + '">' + esc(x[1]) + '</button>'; }).join('') + '</div>';
 }
-function yvBul(id) { return (Y.veri.yakinVardiyalar || []).filter(function (v) { return v.id === id; })[0] || vardiyaBul(id); }
+function yvBul(id) {
+  var f = function (v) { return v.id === id; };
+  return (Y.veri.yakinVardiyalar || []).filter(f)[0] || vardiyaBul(id) || (Y.veri.kayitsizVardiya || []).filter(f)[0];
+}
 function gelmeyecekAc(id) {
   var v = yvBul(id); if (!v) return;
   modalAc('<h2>' + esc(v.kurye) + ' gelmeyecek</h2><p class="soluk">' + esc(tarihUzun(v.tarih) + ' · ' + v.bas + '–' + v.bit + (v.restoran ? ' · ' + v.restoran : '')) + '</p><form id="fGel" novalidate>' +
@@ -401,7 +404,9 @@ function acikVardiyaAc() {
 }
 function vardiyaAtaAc(id) {
   var v = yvBul(id); if (!v) return;
-  modalAc('<h2>Açık vardiyaya kurye ata</h2><p class="soluk">' + esc(tarihUzun(v.tarih) + ' · ' + v.bas + '–' + v.bit + (v.restoran ? ' · ' + v.restoran : '')) + '</p>' +
+  var kayitsiz = v.kaynak === 'Kayıtsız';
+  modalAc('<h2>' + (kayitsiz ? 'Şefin yazdığı kişiyi kuryeye bağla' : 'Açık vardiyaya kurye ata') + '</h2><p class="soluk">' + esc(tarihUzun(v.tarih) + ' · ' + v.bas + '–' + v.bit + (v.restoran ? ' · ' + v.restoran : '')) + '</p>' +
+    (kayitsiz ? '<div class="oneri" style="margin:0 0 12px">Şef bu vardiyaya <b>' + esc(v.kurye) + '</b> yazdı; uygulamada kayıtlı değil. Kayıtlıysa aşağıdan seç, değilse önce Kuryeler\'den ekle.</div>' : '') +
     '<div id="yListe"><div class="yukleniyor"><span class="donuyor"></span></div></div><button class="btn kirmizi-cizgi mt" data-is="vSil" data-id="' + esc(v.id) + '">' + IK.cop + 'Açık vardiyayı sil</button>', { genis: true });
   api('yedekOner', token(), { tarih: v.tarih, bas: v.bas, bit: v.bit, restoranId: v.restoranId }).then(function (r) {
     var el = document.getElementById('yListe'); if (!el) return;

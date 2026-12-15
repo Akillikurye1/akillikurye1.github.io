@@ -82,6 +82,8 @@ var GUNLER = ['Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt', 'Paz'];
 var GUN_UZUN = ['Pazartesi', 'Salı', 'Çarşamba', 'Perşembe', 'Cuma', 'Cumartesi', 'Pazar'];
 var KURYE_TIPLERI = ['Sabit', 'Part time', 'Sabit part time', 'Günlükçü', 'Joker', 'Boşta'];
 var VD = { GELMEYECEK: 'Gelmeyecek', IZINLI: 'İzinli', IPTAL: 'İptal' };
+// vardiya kaynakları: şefin eklediği (listeden kurye) ve şefin adını yazdığı, uygulamada kayıtlı olmayan kişi
+var VK = { SEF: 'Şef', KAYITSIZ: 'Kayıtsız' };
 var DEG_DURUM = ['Aranıyor', 'Yerine bulundu', 'Bulunamadı', 'İptal'];
 var HK = { BEKLIYOR: 'Onay bekliyor', ONAY: 'Onayladı', RED: 'İtiraz etti' };
 OLAY.unuttu = 'Çıkışı unuttu (otomatik kapandı)';
@@ -106,7 +108,7 @@ Object.assign(AK_API, {
   izinListe: izinListe, izinKarar: izinKarar, izinEkle: izinEkle,
   gelmeyecek: gelmeyecek, birakti: birakti, yedekOner: yedekOner, yerineAta: yerineAta, acikVardiyaEkle: acikVardiyaEkle, vardiyaAta: vardiyaAta,
   cezaIsle: cezaIsle, puantaj: puantaj, kapsam: kapsam, riskListe: riskListe, yeniKuryeListe: yeniKuryeListe, aramaIsaretle: aramaIsaretle,
-  topluSifre: topluSifre, sefLinki: sefLinki, gmLinki: gmLinki, sefVeri: sefVeri, sefAta: sefAta, hakedisDokum: hakedisDokum, hakedisListe: hakedisListe, hakedisGonder: hakedisGonder, hakedisCevap: hakedisCevap,
+  topluSifre: topluSifre, sefLinki: sefLinki, gmLinki: gmLinki, sefVeri: sefVeri, sefAta: sefAta, sefYetki: sefYetki, sefVardiyaEkle: sefVardiyaEkle, sefVardiyaSil: sefVardiyaSil, hakedisDokum: hakedisDokum, hakedisListe: hakedisListe, hakedisGonder: hakedisGonder, hakedisCevap: hakedisCevap,
   kayitListe: kayitListe, kayitKaydet: kayitKaydet, kayitSil: kayitSil, basvuruIseAl: basvuruIseAl
 });
 
@@ -130,7 +132,7 @@ function gunlerCoz_(s) {
   });
   return out;
 }
-function vardiyaGecerli_(v) { return v.kuryeId && v.durum !== VD.IZINLI && v.durum !== VD.IPTAL && v.durum !== VD.GELMEYECEK; }
+function vardiyaGecerli_(v) { return (v.kuryeId || (v.kaynak === VK.KAYITSIZ && v.kurye)) && v.durum !== VD.IZINLI && v.durum !== VD.IPTAL && v.durum !== VD.GELMEYECEK; }
 function kuryeBulAd_(id) { var k = id ? kuryeHaritasi_()[id] : null; return k || null; }
 function restoranBulAd_(id) { var r = id ? restoranHaritasi_()[id] : null; return r && r.durum !== 'Pasif' ? r : null; }
 function aktifMi_(k) { return k && k.durum === KD.AKTIF; }
@@ -422,7 +424,8 @@ function vardiyaAta(token, vid, kuryeId) {
     var v = vardiyaBul_(vid), k = kuryeBulAd_(kuryeId);
     if (!aktifMi_(k)) throw new Error('Kurye bulunamadı ya da aktif değil.');
     yasakKontrol_(k, v.restoranId ? restoranHaritasi_()[v.restoranId] : null);
-    return vardiyaOzet_(DB.guncelle('vardiyalar', v.id, { kuryeId: k.id, kurye: k.ad, durum: '', gordu: '', geliyor: '', vardi: '', aramalar: '' }), null, true);
+    return vardiyaOzet_(DB.guncelle('vardiyalar', v.id, { kuryeId: k.id, kurye: k.ad, durum: '', gordu: '', geliyor: '', vardi: '', aramalar: '',
+      kaynak: v.kaynak === VK.KAYITSIZ ? VK.SEF : v.kaynak }), null, true);
   });
 }
 
@@ -561,7 +564,7 @@ function kapsam_(tarih) {
     var hedef = sayi_(jsonDizi_(r.hedef)[g]), kadro = Object.keys(kur).filter(function (id) { return aktifMi_(kur[id]) && kur[id].restoranId === r.id; }).length;
     var uyari = benim.filter(function (v) { return v.kuryeId && !v.durum && (izinGun[v.kuryeId] || (kur[v.kuryeId] && kur[v.kuryeId].sabitIzin === GUNLER[g])); })
       .map(function (v) { return v.kurye + ' izinli ama vardiyada (' + v.bas + '–' + v.bit + ')'; });
-    var acik = benim.filter(function (v) { return !v.kuryeId && !v.durum; }).length;
+    var acik = benim.filter(function (v) { return !v.kuryeId && !v.durum && v.kaynak !== VK.KAYITSIZ; }).length;
     return { restoranId: r.id, ad: r.ad, planli: gecerli.length, acik: acik, hedef: hedef, kadro: kadro,
       eksik: eksik.map(function (p) { return { bas: dkSaat_(p.b), bit: dkSaat_(p.s), var: p.var, gerek: p.gerek }; }), uyari: uyari,
       gelmeyecek: benim.filter(function (v) { return v.durum === VD.GELMEYECEK; }).length };
@@ -667,7 +670,7 @@ function sefVeri(anahtar, tarih) {
   if (anahtar.length < 16) throw new Error('Link geçersiz.');
   var gm = DB.gizli('gmAnahtar') === anahtar, rl = DB.tum('restoranlar').filter(function (r) { return r.durum !== 'Pasif' && (gm || r.sefAnahtar === anahtar); });
   if (!rl.length) throw new Error('Link geçersiz ya da yenilenmiş. Yöneticiden yeni link iste.');
-  var z = simdi_(), bugun = trTarih_(z), t = tarihMi_(tarih) && gunFarki_(bugun, tarih) >= -1 && gunFarki_(bugun, tarih) <= 1 ? tarih : bugun;
+  var z = simdi_(), bugun = trTarih_(z), t = tarihMi_(tarih) && gunFarki_(bugun, tarih) >= -1 && gunFarki_(bugun, tarih) <= SEF_GUN ? tarih : bugun;
   var kur = kuryeHaritasi_(), ay = ayarlar_();
   var mes = {};
   DB.tum('mesailer').forEach(function (m) { if (m.vardiyaId) mes[m.vardiyaId] = m; });
@@ -678,17 +681,19 @@ function sefVeri(anahtar, tarih) {
     var vl = DB.tum('vardiyalar').filter(function (v) { return v.restoranId === r.id && v.tarih === t && v.durum !== VD.IPTAL; })
       .map(function (v) {
         var o = vardiyaOzet_(v), m = mes[v.id], d = '';
-        if (!v.kuryeId) d = 'Açık – kurye aranıyor';
+        if (!v.kuryeId && v.kaynak === VK.KAYITSIZ) d = 'Uygulamada kayıtlı değil';
+        else if (!v.kuryeId) d = 'Açık – kurye aranıyor';
         else if (v.durum === VD.IZINLI) d = 'İzinli';
         else if (v.durum === VD.GELMEYECEK) d = 'Gelmeyecek';
         else if (m) d = m.durum === MD.ACIK ? 'Mesaide (giriş ' + m.giris.slice(11) + (sayi_(m.gecikme) > ay.tolerans ? ', ' + m.gecikme + ' dk geç' : '') + ')' : 'Çıktı ' + (m.cikis || '').slice(11);
         else if (o.basMs > z) d = 'Bekleniyor';
         else if (o.bitMs < z) d = 'Gelmedi';
         else d = 'Gelmedi – ' + Math.round((z - o.basMs) / 60000) + ' dk geçti';
-        return { kurye: v.kurye || '', tel: v.kuryeId && kur[v.kuryeId] ? kur[v.kuryeId].tel : '', bas: v.bas, bit: v.bit, durum: d, yerine: v.kaynak === 'Yerine', not: v.not || '', sef: !!sid && v.kuryeId === sid };
+        return { kurye: v.kurye || '', tel: v.kuryeId && kur[v.kuryeId] ? kur[v.kuryeId].tel : '', bas: v.bas, bit: v.bit, durum: d, yerine: v.kaynak === 'Yerine', not: v.not || '', sef: !!sid && v.kuryeId === sid,
+          id: v.id, sefEkledi: (v.kaynak === VK.SEF || v.kaynak === VK.KAYITSIZ) && !m, kayitsiz: !v.kuryeId && v.kaynak === VK.KAYITSIZ };
       }).sort(function (a, b) { return a.bas < b.bas ? -1 : 1; });
     var k = kap[r.id] || {};
-    return { ad: r.ad, adres: r.adres || '', vardiyalar: vl, eksik: k.eksik || [], hedef: k.hedef || 0, sef: sid && kur[sid] ? kur[sid].ad : '' };
+    return { id: r.id, ad: r.ad, adres: r.adres || '', vardiyalar: vl, eksik: k.eksik || [], hedef: k.hedef || 0, sef: sid && kur[sid] ? kur[sid].ad : '' };
   }) };
 }
 
@@ -857,6 +862,9 @@ function yoneticiEk_(o, bugun) {
   o.ayar.gunSaat = ay.gunSaat; o.ayar.izinGun = ay.izinGun; o.ayar.izinSaat = ay.izinSaat; o.ayar.izinSure = ay.izinSure;
   p.metin = izinPencereMetin_(p); o.izinPencere = p;
   o.hakedisItiraz = DB.tum('hakedisler').filter(function (x) { return x.durum === HK.RED; }).length;
+  var bgn = trTarih_(simdi_());
+  o.kayitsizVardiya = DB.tum('vardiyalar').filter(function (v) { return v.kaynak === VK.KAYITSIZ && !v.kuryeId && !v.durum && v.tarih >= bgn; })
+    .map(function (v) { return { id: v.id, kurye: v.kurye, kuryeId: '', kaynak: v.kaynak, tarih: v.tarih, bas: v.bas, bit: v.bit, restoran: v.restoran, restoranId: v.restoranId }; });
 }
 
 /* ------------------------------------------------------------------ */
@@ -1074,5 +1082,75 @@ function hakedisCevap(token, id, onay, neden) {
     var z = trZaman_(simdi_());
     DB.guncelle('hakedisler', x.id, onay ? { durum: HK.ONAY, cevap: z, neden: '' } : { durum: HK.RED, cevap: z, neden: neden });
     return hakedisOzet_(DB.tum('hakedisler').filter(function (h) { return h.id === x.id; })[0]);
+  });
+}
+
+/* ------------------------------------------------------------------ */
+/* Şef vardiya ekler (şef ekranı, şefin kendi telefonunda girişliyken)  */
+/* ------------------------------------------------------------------ */
+var SEF_GUN = 6; // şef bugünden itibaren kaç gün sonrasına kadar vardiya ekleyip görebilir
+function sefRestoranAnahtar_(k, anahtar) {
+  anahtar = String(anahtar || '');
+  var r = anahtar.length >= 16 ? DB.tum('restoranlar').filter(function (x) { return x.durum !== 'Pasif' && x.sefAnahtar === anahtar; })[0] : null;
+  if (!r || sefIdBul_(r, kuryeHaritasi_()) !== k.id) throw new Error('Bu restoranın şefi değilsin; vardiya ekleyemezsin.');
+  return r;
+}
+function ortusur_(b1, s1, b2, s2) {
+  var a = dk_(b1), b = dk_(s1), c = dk_(b2), d = dk_(s2);
+  if (b <= a) b += 1440; if (d <= c) d += 1440;
+  return a < d && c < b;
+}
+/** Şef ekranı şefin kendi telefonunda açıldıysa ekleme yetkisi ve seçilebilecek kuryeler (önce kendi ekibi). */
+function sefYetki(token, anahtar) {
+  var k;
+  try { k = aktifKurye_(token); } catch (e) { return { yetkili: false }; }
+  var r;
+  try { r = sefRestoranAnahtar_(k, anahtar); } catch (e) { return { yetkili: false }; }
+  var kur = kuryeHaritasi_(), rh = restoranHaritasi_(), son = gunEkle_(trTarih_(simdi_()), -30), ekip = {};
+  DB.tum('vardiyalar').forEach(function (v) { if (v.restoranId === r.id && v.kuryeId && v.tarih >= son) ekip[v.kuryeId] = 1; });
+  var l = Object.keys(kur).filter(function (id) { return aktifMi_(kur[id]) && !yasakli_(id, r.id); }).map(function (id) {
+    var x = kur[id];
+    return { id: id, ad: x.ad, tip: x.tip || '', ekip: x.restoranId === r.id || !!ekip[id], restoran: (rh[x.restoranId] || {}).ad || '' };
+  }).sort(function (a, b) { return (b.ekip ? 1 : 0) - (a.ekip ? 1 : 0) || a.ad.localeCompare(b.ad, 'tr'); });
+  return { yetkili: true, restoranId: r.id, restoran: r.ad, sef: k.ad, gun: SEF_GUN, kuryeler: l };
+}
+/** Şef vardiya ekler: listeden kurye seçer ya da listede olmayan kişinin adını yazar. */
+function sefVardiyaEkle(token, anahtar, f) {
+  return kilitle_(function () {
+    var k = aktifKurye_(token), r = sefRestoranAnahtar_(k, anahtar); f = f || {};
+    var bugun = trTarih_(simdi_()), t = String(f.tarih || '');
+    if (!tarihMi_(t) || t < bugun || gunFarki_(bugun, t) > SEF_GUN) throw new Error('Bugünden itibaren en fazla ' + SEF_GUN + ' gün sonrası için vardiya ekleyebilirsin.');
+    var bas = saatKontrol_(f.bas, 'Başlangıç'), bit = saatKontrol_(f.bit, 'Bitiş');
+    if (bas === bit) throw new Error('Başlangıç ve bitiş aynı olamaz.');
+    var kur = kuryeHaritasi_(), z = trZaman_(simdi_()), not = alan_(f.not, 150), v;
+    if (f.kuryeId) {
+      var c = kur[f.kuryeId];
+      if (!aktifMi_(c)) throw new Error('Kurye bulunamadı ya da aktif değil.');
+      yasakKontrol_(c, r);
+      var cak = DB.tum('vardiyalar').filter(function (x) {
+        return x.kuryeId === c.id && x.tarih === t && x.durum !== VD.IPTAL && x.durum !== VD.GELMEYECEK && ortusur_(x.bas, x.bit, bas, bit);
+      })[0];
+      if (cak) throw new Error(c.ad + ' o saatlerde zaten vardiyada: ' + (cak.restoran || '') + ' ' + cak.bas + '–' + cak.bit + '.');
+      v = yeniVardiya_(c, t, bas, bit, '', z, r);
+      v.kaynak = VK.SEF;
+    } else {
+      var ad = alan_(f.ad, 60).replace(/\s+/g, ' ').trim();
+      if (ad.length < 3) throw new Error('Kuryeyi listeden seç ya da adını soyadını yaz.');
+      v = yeniVardiya_({ id: '', ad: ad }, t, bas, bit, '', z, r);
+      v.kuryeId = ''; v.kaynak = VK.KAYITSIZ;
+    }
+    v.not = 'Şef ' + k.ad + ' ekledi' + (v.kuryeId ? '' : ' (uygulamada kayıtlı değil)') + (not ? ' · ' + not : '');
+    DB.ekle('vardiyalar', v);
+    return Object.assign(vardiyaOzet_(v), { kuryeId: v.kuryeId, kurye: v.kurye });
+  });
+}
+/** Şef kendi eklediği, henüz başlamamış vardiyayı iptal eder. */
+function sefVardiyaSil(token, anahtar, vid) {
+  return kilitle_(function () {
+    var k = aktifKurye_(token), r = sefRestoranAnahtar_(k, anahtar), v = vardiyaBul_(vid);
+    if (v.restoranId !== r.id || (v.kaynak !== VK.SEF && v.kaynak !== VK.KAYITSIZ)) throw new Error('Sadece şef olarak eklediğin vardiyaları silebilirsin.');
+    if (DB.tum('mesailer').some(function (m) { return m.vardiyaId === v.id; })) throw new Error('Kurye bu vardiyada mesaiye başlamış; silinemez.');
+    DB.guncelle('vardiyalar', v.id, { durum: VD.IPTAL, not: alan_((v.not || '') + ' · şef iptal etti', 200) });
+    return true;
   });
 }

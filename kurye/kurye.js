@@ -954,7 +954,7 @@ function sefKartHtml() {
   if (!l.length) return '';
   return '<div class="kart sef-kart"><div class="kart-bas"><h2>' + IK.kullanicilar + 'Şefi olduğun ' + (l.length > 1 ? 'restoranlar' : 'restoran') + '</h2></div>' +
     l.map(function (r) {
-      return '<a class="sef-satir" href="../sef/?k=' + encodeURIComponent(r.anahtar) + '" target="_blank" rel="noopener"><div><b>' + esc(r.ad) + '</b><span>Bugünün kadrosu: kim geldi, kim gelmedi, eksik saatler</span></div>' + IK.ok + '</a>';
+      return '<a class="sef-satir" href="../sef/?k=' + encodeURIComponent(r.anahtar) + '"><div><b>' + esc(r.ad) + '</b><span>Kadroyu gör, eksik saatlere vardiya ekle</span></div>' + IK.ok + '</a>';
     }).join('') + '</div>';
 }
 function musaitAc() {
