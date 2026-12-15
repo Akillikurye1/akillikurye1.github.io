@@ -116,7 +116,8 @@ function kuryeGiris(telGirdi, pin) {
   var tel = telDuzelt_(telGirdi);
   if (!tel) throw new Error('Telefon numarasını 05XX XXX XX XX şeklinde yaz.');
   var k = DB.tum('kuryeler').filter(function (x) { return x.tel === tel; })[0];
-  if (k && !k.pinOzet) throw new Error('Şifren henüz oluşturulmadı. Yöneticinden giriş şifreni iste.');
+  if (k && !k.pinOzet && typeof ilkSifre_ === 'function') k = ilkSifre_(k, pin);
+  if (k && !k.pinOzet) throw new Error('Şifren henüz oluşturulmadı. İlk girişte şifre olarak 1234 yaz.');
   if (!k || sha256_(k.tuz + String(pin || '').trim()) !== k.pinOzet) throw new Error('Telefon ya da şifre hatalı.');
   if (k.durum === KD.PASIF || k.durum === 'Ayrıldı') throw new Error('Hesabın kapalı. Yöneticinle görüş.');
   var token = rastgele_(32);
@@ -129,7 +130,8 @@ function kuryePinDegistir(token, eski, yeni) {
   if (sha256_(k.tuz + String(eski || '').trim()) !== k.pinOzet) throw new Error('Mevcut şifre hatalı.');
   pinKontrol_(String(yeni || '').trim());
   var tuz = rastgele_(12);
-  DB.guncelle('kuryeler', k.id, { tuz: tuz, pinOzet: sha256_(tuz + String(yeni).trim()) });
+  if (String(yeni).trim() === '1234') throw new Error('1234 dışında bir şifre seç.');
+  DB.guncelle('kuryeler', k.id, { tuz: tuz, pinOzet: sha256_(tuz + String(yeni).trim()), sifreDegis: '' });
   return true;
 }
 

@@ -430,7 +430,8 @@ function kuryeSuz(l) {
 }
 function kuryeSuzgecHtml() {
   var n = Y.veri.sifresiz || 0;
-  return (n ? '<div class="uyari-bant" data-is="topluSifre" style="cursor:pointer">' + IK.kilit.replace('<svg', '<svg width="16" height="16" style="vertical-align:-3px"') + ' ' + n + ' aktif kuryenin giriş şifresi yok. <b>Toplu şifre oluştur</b></div>' : '') +
+  return '<div class="uyari-bant" data-is="topluSifre" style="cursor:pointer">' + IK.kilit.replace('<svg', '<svg width="16" height="16" style="vertical-align:-3px"') + ' ' +
+    (n ? n + ' aktif kurye henüz giriş yapmadı; ilk girişte <b>1234</b> yazıp kendi şifresini belirleyecek.' : 'Kurye şifreleri') + ' <b>Şifre işlemleri</b></div>' +
     '<div class="filtre kaydir">' + [['Aktif', 'Aktif'], ['Ayrıldı', 'Ayrılan / pasif'], ['', 'Tümü']].map(function (x) {
       return '<button class="on' + (Y.kf.durum === x[0] ? ' aktif' : '') + '" data-is="kfDurum" data-d="' + x[0] + '">' + x[1] + '</button>';
     }).join('') + '<select id="kfTip" aria-label="Çalışma tipi" style="width:auto;min-height:40px;font-size:14px"><option value="">Tüm tipler</option>' +
@@ -440,7 +441,8 @@ function kuryeSuzgecHtml() {
 function kuryeChipEk(k) {
   return (k.tip ? '<span class="chip ' + (k.tip === 'Joker' ? 'c-turuncu' : k.tip === 'Günlükçü' ? 'c-bekliyor' : 'c-pasif') + '">' + esc(k.tip) + '</span>' : '') +
     (k.rol ? '<span class="chip c-acik">' + esc(k.rol) + '</span>' : '') + (k.durum === 'Ayrıldı' ? '<span class="chip c-red">Ayrıldı' + (k.cikisTarih ? ' ' + tarihK(k.cikisTarih) : '') + '</span>' : '') +
-    (k.durum === 'Aktif' && !k.sifreVar ? '<span class="chip c-bekliyor">Şifre yok</span>' : '');
+    (k.durum === 'Aktif' && !k.sifreVar ? '<span class="chip c-bekliyor">İlk şifre 1234</span>' : '') +
+    (k.durum === 'Aktif' && k.sifreVar && k.sifreDegis ? '<span class="chip c-bekliyor">Şifresi 1234, değiştirmedi</span>' : '');
 }
 var KURYE_EK_UI = [['tip', 'Çalışma tipi', 'secim', [''].concat(KURYE_TIPLERI)], ['rol', 'Rol', 'secim', ['', 'Şef']], ['basTarih', 'Başlama tarihi', 'tarih'], ['basvuruTarih', 'Başvuru tarihi', 'tarih'],
   ['sabitIzin', 'Sabit izin günü', 'secim', [''].concat(GUNLER)], ['izinNot', 'İzin notu (kalıcı)'], ['ekRestoranId', 'Ek şube (2. işletme)', 'restoran'], ['bolge', 'Bölge'],
@@ -464,8 +466,12 @@ function sifreListesiGoster(l, baslik) {
   Y.sonSifreler = l;
 }
 function topluSifreAc() {
-  modalAc('<h2>Toplu şifre oluştur</h2><p class="soluk">Şifresi olmayan ' + (Y.veri.sifresiz || 0) + ' aktif kuryeye 4 haneli giriş şifresi oluşturulur. Şifreler sadece bir kez gösterilir.</p>' +
-    '<button class="btn sari mt" data-is="topluSifreYap">' + IK.kilit + 'Şifreleri oluştur</button>');
+  modalAc('<h2>Kurye şifreleri</h2>' +
+    '<h3>Herkes 1234 ile girsin</h3><p class="soluk">Tüm aktif kuryelerin şifresi 1234 olur. Her kurye girişte kendi şifresini belirlemeden uygulamayı kullanamaz. Kuryelere sadece linki ve "şifre 1234" demen yeter.</p>' +
+    '<p class="not-kucuk">Kurye kendi şifresini belirleyene kadar telefon numarasını bilen herkes onun adına girebilir; kuryelerin ilk girişi hemen yapmasını iste.</p>' +
+    '<button class="btn sari" data-is="sifreHepsine">' + IK.kilit + 'Hepsinin şifresi 1234 olsun</button>' +
+    '<div class="ayrac"></div><h3>Ya da herkese ayrı şifre</h3><p class="soluk">Şifresi olmayan ' + (Y.veri.sifresiz || 0) + ' aktif kuryeye 4 haneli ayrı şifre oluşturulur; liste bir kez gösterilir.</p>' +
+    '<button class="btn ikincil" data-is="topluSifreYap">Ayrı şifreler oluştur</button>');
 }
 
 /* ================================================================= */
@@ -602,6 +608,16 @@ eylemleriBagla({
   },
   kfDurum: function (el) { Y.kf.durum = el.getAttribute('data-d'); ciz(); },
   topluSifre: topluSifreAc,
+  sifreHepsine: function (el) {
+    if (el.getAttribute('data-onay') !== '1') { el.setAttribute('data-onay', '1'); el.textContent = 'Emin misin? Tekrar dokun'; setTimeout(function () { if (el.isConnected) { el.removeAttribute('data-onay'); el.textContent = 'Hepsinin şifresi 1234 olsun'; } }, 5000); return; }
+    var b = mesgul(el, 'Yapılıyor…');
+    api('sifreHepsine', token()).then(function (r) {
+      modalKapat(); yukle(true);
+      var t = 'Akıllı Kurye uygulamasına giriş:\n' + kuryeLinki() + '\nTelefon numaranla gir, şifre: 1234\nİlk girişte kendi şifreni belirleyeceksin.';
+      modalAc('<h2>' + r.kurye + ' kuryenin şifresi 1234 oldu</h2><p class="soluk">Kuryelere bu mesajı WhatsApp\'tan gönder:</p><pre class="mesaj-kutu">' + esc(t) + '</pre>' +
+        '<a class="btn sari" href="https://wa.me/?text=' + encodeURIComponent(t) + '" target="_blank" rel="noopener">' + IK.whatsapp + 'WhatsApp\'ta paylaş</a>');
+    }).catch(function (e) { b(); bildir(hataMetni(e)); });
+  },
   topluSifreYap: function (el) {
     var b = mesgul(el, 'Oluşturuluyor…');
     api('topluSifre', token()).then(function (r) { yukle(true); if (!r.kuryeler.length) { modalKapat(); bildir('Şifresi olmayan kurye yok.'); return; } sifreListesiGoster(r.kuryeler, r.kuryeler.length + ' kuryeye şifre oluşturuldu'); })

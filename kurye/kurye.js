@@ -16,7 +16,8 @@ function girisEkrani(mod) {
     h += '<h1>Giriş yap</h1>' + demoBant('Örnek kurye: <b style="background:none;padding:0;color:inherit">0555 111 22 33</b>, şifre 1234. Yönetim paneli için <a href="../yonetim/index.html">buraya dokun</a> (şifre 1234).') +
       '<form id="fGiris" novalidate><label for="gTel">Telefon numaran</label><input id="gTel" type="tel" inputmode="tel" autocomplete="tel" placeholder="05XX XXX XX XX" required>' +
       '<label for="gPin">Şifre</label><input id="gPin" type="password" inputmode="numeric" autocomplete="current-password" maxlength="6" placeholder="4-6 rakam" required>' +
-      '<button class="btn mt" type="submit">Giriş yap</button><div id="gHata"></div></form>';
+      '<button class="btn mt" type="submit">Giriş yap</button><div id="gHata"></div>' +
+      '<p class="not-kucuk" style="text-align:center;margin-top:10px">İlk girişte şifren <b>1234</b>. Girince kendi şifreni belirlersin.</p></form>';
   } else {
     h += '<h1>Kayıt ol</h1><p class="soluk">Kaydından sonra yöneticin saatlik ve paket başı ücretini girip hesabını açacak.</p>' +
       '<form id="fKayit" novalidate><label for="rAd">Ad soyad</label><input id="rAd" autocomplete="name" placeholder="Örnek: Ahmet Yılmaz" required>' +
@@ -68,7 +69,7 @@ function yukle(sessiz) {
     S.veri = d; S.fark = d.zaman - Date.now(); S.sonYukleme = Date.now();
     if (sessiz && modalAcik()) { tazele(); return; }
     ciz();
-    if (!sessiz && !d.bekliyor) setTimeout(function () { if (izinGerekli()) izinEkrani(); else alarmKontrol(); }, 900);
+    if (!sessiz && !d.bekliyor) setTimeout(function () { if (sifreGerekli()) sifreEkrani(); else if (izinGerekli()) izinEkrani(); else alarmKontrol(); }, 900);
   }).catch(function (e) {
     if (hataIsle(e, false)) return;
     if (!S.veri) $app.innerHTML = '<div class="kap"><div class="hata-mesaj">' + esc(hataMetni(e)) + '</div><button class="btn mt" data-is="yenile">Tekrar dene</button></div>';
@@ -1046,8 +1047,30 @@ document.addEventListener('visibilitychange', function () {
   setTimeout(izinZorla, 600); // ayarlardan izin açıp dönünce ekran kendini günceller
 });
 /** İzinler tamamlanmadıysa ekranı açık tutar; durum değiştiyse yeniler. */
+/* --- Ortak ilk şifre (1234) ile girdiyse kendi şifresini belirlemesi zorunlu --- */
+function sifreGerekli() { return !!(S.veri && S.veri.kurye && S.veri.kurye.sifreDegis); }
+function sifreEkrani() {
+  modalAc('<div class="alarm sifre-zorunlu" data-zorunlu="1"><div class="zil" style="background:var(--sari-acik);color:var(--ana);animation:none">' + IK.kilit + '</div>' +
+    '<h2>Kendi şifreni belirle</h2><p class="soluk">1234 herkesin ilk şifresi. Hesabını korumak için sadece senin bildiğin 4-6 rakamlı bir şifre seç.</p>' +
+    '<form id="fYeniPin" novalidate style="text-align:left"><label for="ypBir">Yeni şifre</label><input id="ypBir" type="password" inputmode="numeric" maxlength="6" autocomplete="new-password" placeholder="4-6 rakam">' +
+    '<label for="ypIki">Yeni şifre (tekrar)</label><input id="ypIki" type="password" inputmode="numeric" maxlength="6" autocomplete="new-password">' +
+    '<button class="btn mt" type="submit">' + IK.tik + 'Şifremi kaydet</button><div id="ypHata"></div></form></div>', { kapatma: true, alt: false });
+  document.getElementById('fYeniPin').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var a = val('ypBir'), b2 = val('ypIki'), el = document.getElementById('ypHata');
+    if (!/^\d{4,6}$/.test(a)) { hataGoster(el, new Error('Şifre 4-6 rakamdan oluşmalı.')); return; }
+    if (a === '1234') { hataGoster(el, new Error('1234 dışında bir şifre seç.')); return; }
+    if (a !== b2) { hataGoster(el, new Error('İki şifre aynı değil.')); return; }
+    var bitti = mesgul(e.target.querySelector('button'), 'Kaydediliyor…');
+    api('kuryeYeniSifre', token(), a).then(function () {
+      S.veri.kurye.sifreDegis = false; modalKapat(); bildir('Şifren kaydedildi. Bundan sonra bu şifreyle gireceksin.', null, null, 5000);
+      setTimeout(function () { if (izinGerekli()) izinEkrani(); else alarmKontrol(); }, 600);
+    }).catch(function (er) { bitti(); if (!hataIsle(er, false)) hataGoster(el, er); });
+  });
+}
 function izinZorla() {
   if (!S.veri || S.veri.bekliyor) return;
+  if (sifreGerekli()) { if (!document.querySelector('#modalIc .sifre-zorunlu')) { if (modalAcik()) modalKapat(); sifreEkrani(); } return; }
   var acikIzin = !!document.querySelector('#modalIc .alarm.izin');
   if (acikIzin) { if (JSON.stringify(izinAdimlari()) !== S.izinImza) izinEkrani(); return; }
   if (izinGerekli() && !modalAcik()) izinEkrani();

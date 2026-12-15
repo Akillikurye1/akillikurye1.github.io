@@ -221,3 +221,4 @@ body.yonetim{padding-bottom:40px}
 .kayitsiz-kart>b{display:flex;align-items:center;gap:8px;color:#9A3E00;margin-bottom:6px}
 .kayitsiz-kart>b svg{width:18px;height:18px;flex:none}
 .kayitsiz-satir{display:flex;justify-content:space-between;gap:10px;width:100%;background:#fff;border:1px solid var(--cizgi);border-radius:10px;padding:9px 10px;margin-top:6px;font:inherit;font-size:13.5px;color:inherit;text-align:left;cursor:pointer}
+.mesaj-kutu{white-space:pre-wrap;background:#F6F4EE;border-radius:12px;padding:12px;font-family:inherit;font-size:14px;margin:0 0 12px}

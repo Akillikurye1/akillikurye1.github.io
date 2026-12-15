@@ -15,7 +15,7 @@ SEMA.kuryeler.alanlar = SEMA.kuryeler.alanlar.concat([
   ['p1', 'P1 Belgesi', 't'], ['motor', 'Motor Marka / Model', 't'], ['acilKisi', 'Acil Durum Kişisi', 't'], ['kanGrubu', 'Kan Grubu', 't'], ['iban', 'IBAN', 't'],
   ['sabitIzin', 'Sabit İzin Günü', 't'], ['izinNot', 'İzin Notu', 't'], ['ekRestoranId', 'Ek Restoran ID', 't'], ['tekrarAlinir', 'Tekrar Alınır mı', 't'],
   ['ucretNot', 'Anlaşılan Ücret (not)', 't'], ['musaitlikNot', 'Çalışma Saatleri / Müsaitlik', 't'], ['basvuruTarih', 'Başvuru Tarihi', 't', 'tarih'],
-  ['arama1', '1. Gün Araması', 't'], ['arama3', '3. Gün Araması', 't'], ['arama10', '10. Gün Araması', 't'], ['aramaNot', 'Arama Notu', 't'], ['eskiNo', 'Eski Tablo No', 't']]);
+  ['arama1', '1. Gün Araması', 't'], ['arama3', '3. Gün Araması', 't'], ['arama10', '10. Gün Araması', 't'], ['aramaNot', 'Arama Notu', 't'], ['eskiNo', 'Eski Tablo No', 't'], ['sifreDegis', 'Şifre Değiştirmeli', 't']]);
 SEMA.vardiyalar.alanlar = SEMA.vardiyalar.alanlar.concat([['durum', 'Durum', 't'], ['kaynak', 'Kaynak', 't']]);
 SEMA.restoranlar.alanlar = SEMA.restoranlar.alanlar.concat([
   ['kurallar', 'Kurallar', 't'], ['yetkili', 'Yetkili', 't'], ['yetkiliTel', 'Yetkili Telefon', 't'], ['sef', 'Şef', 't'], ['sefTel', 'Şef Telefon', 't'],
@@ -108,7 +108,7 @@ Object.assign(AK_API, {
   izinListe: izinListe, izinKarar: izinKarar, izinEkle: izinEkle,
   gelmeyecek: gelmeyecek, birakti: birakti, yedekOner: yedekOner, yerineAta: yerineAta, acikVardiyaEkle: acikVardiyaEkle, vardiyaAta: vardiyaAta,
   cezaIsle: cezaIsle, puantaj: puantaj, kapsam: kapsam, riskListe: riskListe, yeniKuryeListe: yeniKuryeListe, aramaIsaretle: aramaIsaretle,
-  topluSifre: topluSifre, sefLinki: sefLinki, gmLinki: gmLinki, sefVeri: sefVeri, sefAta: sefAta, sefYetki: sefYetki, sefVardiyaEkle: sefVardiyaEkle, sefVardiyaSil: sefVardiyaSil, hakedisDokum: hakedisDokum, hakedisListe: hakedisListe, hakedisGonder: hakedisGonder, hakedisCevap: hakedisCevap,
+  topluSifre: topluSifre, sefLinki: sefLinki, gmLinki: gmLinki, sefVeri: sefVeri, sefAta: sefAta, sifreHepsine: sifreHepsine, kuryeYeniSifre: kuryeYeniSifre, sefYetki: sefYetki, sefVardiyaEkle: sefVardiyaEkle, sefVardiyaSil: sefVardiyaSil, hakedisDokum: hakedisDokum, hakedisListe: hakedisListe, hakedisGonder: hakedisGonder, hakedisCevap: hakedisCevap,
   kayitListe: kayitListe, kayitKaydet: kayitKaydet, kayitSil: kayitSil, basvuruIseAl: basvuruIseAl
 });
 
@@ -243,7 +243,7 @@ function kuryeEk_(k, sonuc) {
     .sort(function (a, b) { return a.tarih < b.tarih ? 1 : -1; });
   sonuc.musaitlik = DB.tum('musaitlik').filter(function (x) { return x.kuryeId === k.id && x.tarih >= bugun && x.durum !== 'Kaldırıldı'; })
     .sort(function (a, b) { return a.tarih < b.tarih ? -1 : 1; });
-  sonuc.kurye.tip = k.tip || ''; sonuc.kurye.sabitIzin = k.sabitIzin || '';
+  sonuc.kurye.tip = k.tip || ''; sonuc.kurye.sabitIzin = k.sabitIzin || ''; sonuc.kurye.sifreDegis = k.sifreDegis === 'Evet';
   var p = izinPencere_(simdi_()); p.metin = izinPencereMetin_(p); sonuc.izinPencere = p;
   sonuc.hakedisler = DB.tum('hakedisler').filter(function (x) { return x.kuryeId === k.id; }).sort(function (a, b) { return a.bas < b.bas ? 1 : -1; })
     .slice(0, 8).map(hakedisOzet_);
@@ -814,7 +814,7 @@ function kuryeEkSonra_(k, d, f) {
 }
 function kuryeOzetEk_(k, o) {
   KURYE_EK.forEach(function (a) { o[a] = k[a] || ''; });
-  o.sifreVar = !!k.pinOzet;
+  o.sifreVar = !!k.pinOzet; o.sifreDegis = k.sifreDegis === 'Evet';
   o.arama1 = k.arama1 || ''; o.arama3 = k.arama3 || ''; o.arama10 = k.arama10 || '';
   return o;
 }
@@ -1151,6 +1151,44 @@ function sefVardiyaSil(token, anahtar, vid) {
     if (v.restoranId !== r.id || (v.kaynak !== VK.SEF && v.kaynak !== VK.KAYITSIZ)) throw new Error('Sadece şef olarak eklediğin vardiyaları silebilirsin.');
     if (DB.tum('mesailer').some(function (m) { return m.vardiyaId === v.id; })) throw new Error('Kurye bu vardiyada mesaiye başlamış; silinemez.');
     DB.guncelle('vardiyalar', v.id, { durum: VD.IPTAL, not: alan_((v.not || '') + ' · şef iptal etti', 200) });
+    return true;
+  });
+}
+
+/* ------------------------------------------------------------------ */
+/* Ortak ilk şifre: 1234 ile girer, ilk girişte kendi şifresini belirler */
+/* ------------------------------------------------------------------ */
+var ILK_PIN = '1234';
+/** Şifresi hiç oluşturulmamış kurye 1234 ile girebilir; şifresini değiştirmesi zorunlu olur. */
+function ilkSifre_(k, pin) {
+  if (!k || k.pinOzet || String(pin || '').trim() !== ILK_PIN) return k;
+  var tuz = rastgele_(12);
+  return DB.guncelle('kuryeler', k.id, { tuz: tuz, pinOzet: sha256_(tuz + ILK_PIN), sifreDegis: 'Evet' });
+}
+/** Yönetici: aktif kuryelerin hepsinin şifresi 1234 olur; her biri ilk girişte kendi şifresini belirler. Açık oturumlar kapanmaz. */
+function sifreHepsine(token) {
+  yoneticiKontrol_(token);
+  return kilitle_(function () {
+    var n = 0;
+    DB.tum('kuryeler').forEach(function (k) {
+      if (!aktifMi_(k)) return;
+      var tuz = rastgele_(12);
+      DB.guncelle('kuryeler', k.id, { tuz: tuz, pinOzet: sha256_(tuz + ILK_PIN), sifreDegis: 'Evet' });
+      n++;
+    });
+    return { kurye: n, sifre: ILK_PIN };
+  });
+}
+/** Kurye ilk girişte (ya da şifresi 1234'e çekildiyse) kendi şifresini belirler. */
+function kuryeYeniSifre(token, yeni) {
+  return kilitle_(function () {
+    var k = kuryeBul_(token);
+    if (k.sifreDegis !== 'Evet') throw new Error('Şifreni Hesabım → Şifre değiştir bölümünden değiştirebilirsin.');
+    yeni = String(yeni || '').trim();
+    pinKontrol_(yeni);
+    if (yeni === ILK_PIN) throw new Error('1234 dışında bir şifre seç.');
+    var tuz = rastgele_(12);
+    DB.guncelle('kuryeler', k.id, { tuz: tuz, pinOzet: sha256_(tuz + yeni), sifreDegis: '' });
     return true;
   });
 }
