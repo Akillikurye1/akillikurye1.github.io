@@ -238,7 +238,7 @@ function hakedisOnaySayfa() {
   hakedisOnayYukle();
   function kisa(t) { return t.slice(8) + '.' + t.slice(5, 7); }
   var h = '<p class="soluk">Mesaileri onayladıktan sonra haftanın hakedişini kuryelere gönder. Kurye uygulamada gün gün dökümü görür; doğruysa onaylar, hata varsa nedenini yazıp reddeder.</p>' +
-    '<div class="hafta-nav"><button class="ikon-btn" data-is="hoHafta" data-n="-7" aria-label="Önceki hafta">' + IK.geri + '</button><div><b>' + kisa(bas) + ' – ' + kisa(bit) + '</b><span>' +
+    '<div class="hk-hafta"><button class="ikon-btn" data-is="hoHafta" data-n="-7" aria-label="Önceki hafta">' + IK.geri + '</button><div><b>' + kisa(bas) + ' – ' + kisa(bit) + '</b><span>' +
     (bas === gunEkle(haftaBasi(bugun), -7) ? 'Geçen hafta' : bas === haftaBasi(bugun) ? 'Bu hafta' : 'Hafta') + '</span></div>' +
     '<button class="ikon-btn" data-is="hoHafta" data-n="7" aria-label="Sonraki hafta"' + (bas >= haftaBasi(bugun) ? ' disabled' : '') + '>' + IK.ok + '</button></div>';
   if (o.hata && !o.veri) return h + '<div class="hata-mesaj">' + esc(o.hata) + '</div>';

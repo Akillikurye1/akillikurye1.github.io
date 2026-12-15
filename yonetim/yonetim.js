@@ -184,65 +184,7 @@ function takipListesi() {
     return t;
   });
 }
-function canliSayfa() {
-  var d = Y.veri, z = simdi(), liste = takipListesi(), ac = aciklar();
-  var bugun = tarihStr(z), bugunV = (d.yakinVardiyalar || []).filter(function (v) { return v.tarih === bugun; });
-  var gec = liste.filter(function (t) { return t.sorun; }).length;
-  var ks = d.kayitsizVardiya || [];
-  var h = ks.length ? '<div class="kart kayitsiz-kart"><b>' + IK.uyari + ks.length + ' vardiyada şefin yazdığı kişi uygulamada kayıtlı değil</b>' + ks.slice(0, 5).map(function (v) {
-    return '<button class="kayitsiz-satir" data-is="vAtaAc" data-id="' + esc(v.id) + '"><span><b>' + esc(v.kurye) + '</b> · ' + esc(v.restoran) + '</span><span>' + esc(tarihGoster(v.tarih) + ' ' + v.bas + '–' + v.bit) + ' ›</span></button>';
-  }).join('') + '<p class="not-kucuk" style="margin:6px 0 0">Kuryeyi Kuryeler\'den ekle, sonra satıra dokunup vardiyaya bağla.</p></div>' : '';
-  h += '<div class="istat genis">' +
-    '<div class="kutu vurgu"><div class="e">Şu an mesaide</div><div class="d">' + ac.length + '</div><div class="a">kurye</div></div>' +
-    '<div class="kutu"><div class="e">Bugünkü vardiya</div><div class="d">' + bugunV.length + '</div><div class="a">' + bugunV.filter(function (v) { return v.mesai; }).length + ' kurye geldi</div></div>' +
-    '<div class="kutu' + (gec ? ' sari' : '') + '"><div class="e">Dikkat</div><div class="d">' + gec + '</div><div class="a">geç kalan / uyarıyı görmeyen</div></div>' +
-    '<div class="kutu" data-is="sekme" data-s="onay" style="cursor:pointer"><div class="e">Onay bekleyen</div><div class="d">' + bekleyenler().length + '</div><div class="a">mesai</div></div></div>';
-  h += kapsamHtml();
-  h += '<div class="iki-kolon"><div>';
-  h += '<div class="liste"><h3>Vardiya takibi<span class="soluk" style="font-weight:500;font-size:12.5px">Uyarılar ' + d.ayar.uyariDk + ' / ' + d.ayar.uyari2Dk + ' / ' + d.ayar.uyari3Dk + ' dk önce · arama: ' +
-    esc(d.ayar.arama === 'Kapalı' ? 'kapalı' : !d.ayar.aramaHazir && !AK.DEMO ? 'bağlı değil' : d.ayar.arama.toLocaleLowerCase('tr')) + '</span></h3>';
-  if (!liste.length) h += '<div class="bos-mesaj">' + IK.takvim + 'Önümüzdeki saatlerde vardiya yok.<br><button class="btn kucuk mt" data-is="sekme" data-s="vardiya">Vardiya gir</button></div>';
-  liste.forEach(function (t) {
-    var mesaj = 'Merhaba ' + t.k.ad.split(' ')[0] + ', vardiyan ' + tarihUzun(t.v.tarih).split(',')[0].toLocaleLowerCase('tr') + ' ' + t.v.bas + '\'de başlıyor.';
-    h += '<div class="k-satir' + (t.sorun ? ' sorun' : '') + '">' + avatar(t.k) + '<div class="govde"><b>' + esc(t.k.ad) + '</b>' +
-      '<div class="alt"><span class="zaman" style="font-size:13px">' + t.v.bas + '–' + t.v.bit + '</span>' + (t.v.tarih !== bugun ? ' · ' + esc(tarihUzun(t.v.tarih).split(',')[0]) : '') +
-      (t.v.restoran ? ' · ' + esc(t.v.restoran) : '') + ' · ' + esc(t.alt) + '</div>' +
-      '<div class="chipler"><span class="chip ' + t.c + '">' + esc(t.durum) + '</span></div>' +
-      (!t.v.mesai && (t.ara || t.v.gordu) ? adimlarHtml(t.v, t.bekleyen) : '') + aramaHtml(t.v) +
-      (!t.v.mesai && t.v.kuryeId && !t.v.durum && t.v.basMs - z < 3 * 3600000 && t.v.bitMs > z ? '<button class="metin-btn" data-is="adinaBaslat" data-k="' + esc(t.k.id) + '" style="font-size:13px;margin-top:4px;display:block;text-align:left">Kurye adına mesaiyi başlat</button>' : '') +
-      vardiyaEylemHtml(t) + '</div>' +
-      '<div class="sag">' + (t.ara ? araDugmeleri(t.k, mesaj) + (t.sorun ? ikinciNoDugme(t.k) : '') : '') + '</div></div>';
-  });
-  h += '</div></div><div>';
-  h += '<div class="liste"><h3>Şu an mesaide<span class="chip c-acik">' + ac.length + '</span></h3>';
-  if (!ac.length) h += '<div class="bos-mesaj" style="padding:20px">Şu an mesaide kurye yok.</div>';
-  ac.forEach(function (m) {
-    var k = kurye(m.kuryeId) || { id: m.kuryeId, ad: m.kurye };
-    var uz = uzakMetni(m), kotu = m.terkZaman || (m.terkUyari && !m.terkCevap);
-    h += '<div class="k-satir tik' + (kotu ? ' sorun' : '') + '" data-is="mDuzenle" data-id="' + esc(m.id) + '">' + avatar(k) + '<div class="govde"><b>' + esc(k.ad) + '</b><div class="alt">Giriş ' + esc(m.giris.slice(11)) +
-      ' · ' + sureF((z - m.girisMs) / 60000) + (m.restoran ? ' · ' + esc(m.restoran) : '') + (m.gecikme > d.ayar.tolerans ? ' · <span style="color:var(--hata)">' + m.gecikme + ' dk geç</span>' : '') + '</div>' +
-      (uz ? '<div class="alt" style="' + (kotu ? 'color:var(--hata);font-weight:700' : m.uzakBas ? 'color:#9A3E00;font-weight:600' : '') + '">' + IK.konum.replace('<svg', '<svg width="12" height="12" style="vertical-align:-1px"') + ' ' + esc(uz) + '</div>' : '') + '</div>' +
-      '<div class="sag"><span class="chip c-acik">' + tl((z - m.girisMs) / 3600000 * m.saatlik) + '</span></div></div>';
-  });
-  h += '</div>';
-  h += degisiklikHtml();
-  var bo = (d.olaylar || []).filter(function (o) { return o.tarih === tarihStr(z) && o.durum !== 'Sayılmaz'; });
-  if (bo.length) {
-    h += '<div class="liste"><h3>Bugünün eksileri<button class="metin-btn" data-is="dspAc" style="font-size:13px">Disiplin raporu</button></h3>' + bo.slice(0, 8).map(function (o) {
-      var k = kurye(o.kuryeId) || { id: o.kuryeId, ad: o.kurye };
-      return '<div class="k-satir">' + avatar(k) + '<div class="govde"><b>' + esc(o.kurye) + '</b><div class="chipler">' + olayChip(o) + '</div><div class="alt">' + esc(o.aciklama) + '</div></div></div>';
-    }).join('') + '</div>';
-  }
-  var yk = yeniKayitlar();
-  if (yk.length) {
-    h += '<div class="liste"><h3>Yeni kurye kayıtları<span class="chip c-turuncu">' + yk.length + '</span></h3>' + yk.map(function (k) {
-      return '<div class="k-satir tik" data-is="kDuzenle" data-id="' + esc(k.id) + '">' + avatar(k) + '<div class="govde"><b>' + esc(k.ad) + '</b><div class="alt">' + esc(telGoster(k.tel)) + ' · ' + esc(k.arac + (k.plaka ? ' ' + k.plaka : '')) + '</div></div>' +
-        '<div class="sag"><span class="btn kucuk sari">Ücret yaz</span></div></div>';
-    }).join('') + '</div>';
-  }
-  h += '</div></div>';
-  return h;
-}
+/* canliSayfa (Bugün sekmesi) bugun.js içinde */
 
 /* ================================================================= */
 /* Vardiyalar                                                         */
