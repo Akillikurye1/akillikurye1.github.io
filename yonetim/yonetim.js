@@ -624,7 +624,8 @@ function excelAc() {
   modalAc('<h2>Excel\'den vardiya aktar</h2><p class="soluk">Dosyan şu iki biçimden biri olabilir. Kurye adı ya da telefonu eşleşir; aynı kurye, gün ve saatteki vardiya tekrar eklenmez.</p>' +
     '<div class="bicimler"><div class="bicim"><b>1. Liste</b><span>Her satır bir vardiya:</span><code>Kurye | Tarih | Başlangıç | Bitiş | Restoran | Not</code></div>' +
     '<div class="bicim"><b>2. Haftalık tablo</b><span>Satırlarda kuryeler, sütunlarda günler; hücrede saat aralığı. Boş ya da "İzin" yazan hücre atlanır.</span><code>Kurye | Pazartesi | Salı | … → 10:00-18:00</code>' +
-    '<span class="not-kucuk" style="margin:6px 0 0">Sütunda sadece gün adı varsa seçili haftaya (' + esc(tarihGoster(hb)) + ') yerleşir.</span></div></div>' +
+    '<span class="not-kucuk" style="margin:6px 0 0">Sütunda sadece gün adı varsa seçili haftaya (' + esc(tarihGoster(hb)) + ') yerleşir.</span></div>' +
+    '<div class="bicim"><b>3. Günlük kadro</b><span>En üstte tarih, altında saat, isim ve işletme. Saati olmayan satırlar (yedek listesi) atlanır. O günün eski vardiyalarını değiştirebilirsin.</span><code>17.12.2026 → SAAT | İSİM SOYİSİM | İŞLETME</code></div></div>' +
     '<div class="iki mt"><button class="btn ikincil" type="button" data-is="sablon">' + IK.indir + 'Örnek şablon</button>' +
     '<button class="btn sari" type="button" data-is="excelSec">' + IK.yukle + 'Excel dosyası seç</button></div>' +
     '<input type="file" id="excelInput" accept=".xlsx,.xls,.csv,.ods" class="gizli">' +
@@ -636,14 +637,16 @@ function excelOku(f) {
   var el = document.getElementById('exSonuc');
   el.innerHTML = '<div class="yukleniyor"><span class="donuyor"></span> ' + esc(f.name) + ' okunuyor…</div>';
   betikYukle(XLSX_YOL).then(function () { return f.arrayBuffer(); }).then(function (buf) {
-    var wb = XLSX.read(buf, { type: 'array', raw: true }), sonuc = null;
-    for (var i = 0; i < wb.SheetNames.length; i++) {
+    var wb = XLSX.read(buf, { type: 'array', raw: true }), sonuc = null, sd = (wb.Workbook && wb.Workbook.Sheets) || [];
+    // Gizli sayfalar atlanır; ekranda görünen ilk sayfa esas alınır (eski "aktar" sayfaları karışmasın)
+    for (var i = 0; i < wb.SheetNames.length && !sonuc; i++) {
+      if (sd[i] && sd[i].Hidden) continue;
       var aoa = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[i]], { header: 1, raw: true, defval: '' });
       var r = excelCoz(aoa);
-      if (r && (!sonuc || r.satirlar.length > sonuc.satirlar.length)) sonuc = r;
+      if (r && r.satirlar.length) sonuc = r;
     }
-    if (!sonuc || !sonuc.satirlar.length) throw new Error('Dosyada vardiya bulunamadı. Başlık satırında "Kurye" ve "Tarih" sütunları ya da gün sütunları olmalı.');
-    EX.satirlar = sonuc.satirlar; EX.dosya = f.name; EX.bicim = sonuc.bicim;
+    if (!sonuc || !sonuc.satirlar.length) throw new Error('Dosyada vardiya bulunamadı. Başlık satırında "Kurye" ve "Tarih" sütunları, gün sütunları ya da en üstte tarih ve altında SAAT / İSİM sütunları olmalı.');
+    EX.satirlar = sonuc.satirlar; EX.dosya = f.name; EX.bicim = sonuc.bicim; EX.sil = []; EX.degistir = false;
     excelOnizle();
   }).catch(function (e) { el.innerHTML = '<div class="hata-mesaj">' + esc(hataMetni(e)) + '</div>'; });
 }
@@ -702,14 +705,19 @@ function exAralik(x) {
 function exTel(x) { var t = String(x == null ? '' : x).replace(/\D/g, ''); if (t.length === 10 && t.charAt(0) === '5') t = '0' + t; if (t.length === 12 && t.indexOf('90') === 0) t = '0' + t.slice(2); return /^05\d{9}$/.test(t) ? t : ''; }
 function kuryeEsle(ad, tel) {
   var ks = Y.veri.kuryeler.filter(function (k) { return k.durum !== 'Pasif'; });
+  var aktif = ks.filter(function (k) { return k.durum === 'Aktif'; }), diger = ks.filter(function (k) { return k.durum !== 'Aktif'; });
   var t = exTel(tel) || exTel(ad);
-  if (t) { var kt = ks.filter(function (k) { return k.tel === t || k.tel2 === t; })[0]; if (kt) return kt; }
-  var s = exSade(ad);
+  function telle(l) { return l.filter(function (k) { return k.tel === t || k.tel2 === t; })[0]; }
+  if (t) { var kt = telle(aktif) || telle(diger); if (kt) return kt; }
+  var s = exSade(String(ad == null ? '' : ad).replace(/\([^)]*\)/g, ' '));
   if (!s) return null;
-  var tam = ks.filter(function (k) { return exSade(k.ad) === s; });
-  if (tam.length === 1) return tam[0];
-  var bas = ks.filter(function (k) { return exSade(k.ad).indexOf(s) === 0 || s.indexOf(exSade(k.ad)) === 0; });
-  return bas.length === 1 ? bas[0] : null;
+  function bul(l, ikiYon) {
+    var tam = l.filter(function (k) { return exSade(k.ad) === s; });
+    if (tam.length) return tam.length === 1 ? tam[0] : null;
+    var bas = l.filter(function (k) { var a = exSade(k.ad); return a.indexOf(s + ' ') === 0 || (ikiYon && s.indexOf(a + ' ') === 0); });
+    return bas.length === 1 ? bas[0] : null;
+  }
+  return bul(aktif, true) || bul(diger, false);
 }
 function excelCoz(aoa) {
   var hb = Y.v.hafta || haftaBasi(tarihStr());
@@ -761,6 +769,26 @@ function excelCoz(aoa) {
       }
       return { bicim: 'haftalık', satirlar: l2 };
     }
+    // 3. Günlük kadro: en üstte tarih (ör. "17.12.2026"), altında SAAT | İSİM SOYİSİM | İŞLETME
+    if (c.saat >= 0 && (c.kurye >= 0 || c.tel >= 0) && c.tarih < 0) {
+      var gt = '';
+      for (var u = r - 1; u >= 0 && !gt; u--) for (var j3 = 0; j3 < (aoa[u] || []).length && !gt; j3++) gt = exTarih(aoa[u][j3]);
+      if (!gt) continue;
+      var l3 = [];
+      for (var i3 = r + 1; i3 < aoa.length; i3++) {
+        var row3 = aoa[i3];
+        if (!row3) continue;
+        var ar3 = exAralik(row3[c.saat]);
+        if (!ar3) continue; // saati olmayan satır (ör. sarı yedek listesi) vardiya değildir
+        var ad3 = c.kurye >= 0 ? exMetin(row3[c.kurye]).replace(/\s*\([^)]*\)\s*/g, ' ').trim() : '';
+        var o3 = { satir: i3 + 1, ad: ad3, k: kuryeEsle(ad3, c.tel >= 0 ? row3[c.tel] : ''), tarih: gt, not: c.not >= 0 ? exMetin(row3[c.not]) : '' };
+        if (ar3.hata) o3.hata = ar3.hata; else { o3.bas = ar3.bas; o3.bit = ar3.bit; }
+        exRestoran(o3, c.rest >= 0 ? row3[c.rest] : '');
+        exKontrol(o3);
+        l3.push(o3);
+      }
+      return { bicim: 'günlük kadro', satirlar: l3 };
+    }
   }
   return null;
 }
@@ -775,7 +803,8 @@ function exRestoran(o, ad) {
 }
 function exKontrol(o) {
   if (o.hata) return;
-  if (!o.k) o.hata = o.ad ? 'kurye bulunamadı' : 'kurye boş';
+  if (!o.k) o.hata = o.ad ? 'uygulamada yok: önce Kuryeler\'den ekle' : 'isim yok (açık vardiya)';
+  else if (o.k.durum === 'Ayrıldı') o.hata = '"' + o.k.ad + '" ayrıldı görünüyor: aynı kişiyse Kuryeler\'den aktif yap';
   else if (o.k.durum !== 'Aktif') o.hata = 'kurye henüz onaylanmadı';
   else if (!o.tarih) o.hata = 'tarih okunamadı';
   else if (!o.bas || !o.bit) o.hata = 'saat okunamadı';
@@ -794,18 +823,76 @@ function excelOnizle() {
       return '<tr' + (o.hata ? ' style="background:#FFF5F5"' : '') + '><td>' + o.satir + '</td><td>' + esc(o.k ? o.k.ad : o.ad || '—') + (o.r ? '<br><small class="soluk">' + esc(o.r.ad) + '</small>' : '') + '</td><td>' + esc(o.tarih ? tarihGoster(o.tarih) + ' ' + GUN_K[haftaGunu(o.tarih)] : '—') + '</td>' +
         '<td>' + esc(o.bas && o.bit ? o.bas + '–' + o.bit : '—') + '</td><td>' + (o.hata ? '<span class="chip c-red">' + esc(o.hata) + '</span>' : '<span class="chip c-onay">Hazır</span>') + '</td></tr>';
     }).join('') + '</tbody></table></div>' + (l.length > 300 ? '<p class="not-kucuk">İlk 300 satır gösteriliyor.</p>' : '');
-  h += iyi.length ? '<button class="btn sari mt" data-is="excelAktar">' + IK.tik + iyi.length + ' vardiyayı aktar</button>' : '<div class="hata-mesaj">Aktarılabilecek satır yok. Kurye adlarını ve saatleri kontrol et.</div>';
+  h += '<div id="exDegistir"></div>';
+  h += iyi.length ? '<button class="btn sari mt" id="exAktarBtn" data-is="excelAktar">' + IK.tik + iyi.length + ' vardiyayı aktar</button>' : '<div class="hata-mesaj">Aktarılabilecek satır yok. Kurye adlarını ve saatleri kontrol et.</div>';
   h += '<div id="exHata"></div>';
   document.getElementById('exSonuc').innerHTML = h;
+  if (iyi.length) exEskiYukle();
+}
+/** Dosyadaki günlerde, dosyadaki restoranların uygulamadaki eski vardiyalarını bulur (değiştirme seçeneği). */
+function exEskiYukle() {
+  var kapsam = {};
+  EX.satirlar.forEach(function (o) { if (o.tarih && o.r) (kapsam[o.tarih] = kapsam[o.tarih] || {})[o.r.id] = 1; });
+  var gl = Object.keys(kapsam).sort(), el = document.getElementById('exDegistir');
+  if (!el || !gl.length || gl.length > 31) return;
+  el.innerHTML = '<div class="yukleniyor" style="padding:10px 0"><span class="donuyor"></span> Bu günlerdeki mevcut vardiyalar kontrol ediliyor…</div>';
+  var istek = EX.istek = {};
+  api('vardiyaListe', token(), gl[0], gl[gl.length - 1]).then(function (r) {
+    if (EX.istek !== istek || !document.getElementById('exDegistir')) return;
+    var z = simdi(), yeni = {}, sil = [], ayni = 0, diger = {};
+    EX.satirlar.forEach(function (o) { if (!o.hata) yeni[[o.k.id, o.tarih, o.bas, o.bit, o.r ? o.r.id : ''].join('|')] = 1; });
+    (r.vardiyalar || []).forEach(function (v) {
+      var kp = kapsam[v.tarih];
+      if (!kp) return;
+      if (!kp[v.restoranId]) { if (v.restoran) diger[v.restoran] = (diger[v.restoran] || 0) + 1; return; }
+      if (yeni[[v.kuryeId, v.tarih, v.bas, v.bit, v.restoranId].join('|')]) { ayni++; return; }
+      if (v.mesai || v.basMs <= z) return; // başlamış ya da geçmiş vardiyaya dokunulmaz
+      sil.push(v);
+    });
+    EX.sil = sil; EX.degistir = sil.length > 0 && EX.bicim === 'günlük kadro';
+    exDegistirCiz(ayni, diger);
+  }).catch(function () {
+    if (EX.istek !== istek) return;
+    EX.sil = []; EX.degistir = false;
+    var e = document.getElementById('exDegistir'); if (e) e.innerHTML = '<p class="not-kucuk">Mevcut vardiyalar okunamadı; aktarım sadece yeni vardiya ekler.</p>';
+  });
+}
+function exDegistirCiz(ayni, diger) {
+  var el = document.getElementById('exDegistir'), s = EX.sil, h = '';
+  if (!el) return;
+  if (s.length) {
+    h += '<label class="ex-degistir"><input type="checkbox" id="exDegistirK"' + (EX.degistir ? ' checked' : '') + '><span><b>Eski vardiyaları kaldır</b>' +
+      'Bu günlerde dosyadaki restoranlarda olup dosyada olmayan <b>' + s.length + ' vardiya</b> silinir. Böylece gelmeyecek kişilere uyarı ve arama gitmez.</span></label>' +
+      '<details class="ex-sil"><summary>Silinecekleri gör</summary><ul>' + s.map(function (v) {
+        return '<li><b>' + esc(v.kurye || 'Açık vardiya') + '</b> · ' + esc(tarihGoster(v.tarih) + ' ' + v.bas + '–' + v.bit) + ' · ' + esc(v.restoran) + '</li>';
+      }).join('') + '</ul></details>';
+  }
+  if (ayni) h += '<p class="not-kucuk">' + ayni + ' vardiya uygulamada zaten aynen var, olduğu gibi kalır.</p>';
+  var dr = Object.keys(diger);
+  if (dr.length && s.length) h += '<p class="not-kucuk">Dosyada olmayan restoranlara dokunulmaz: ' + esc(dr.map(function (k) { return k + ' (' + diger[k] + ')'; }).join(', ')) + '</p>';
+  el.innerHTML = h;
+  var k = document.getElementById('exDegistirK');
+  if (k) k.addEventListener('change', function () { EX.degistir = k.checked; exButon(); });
+  exButon();
+}
+function exButon() {
+  var b = document.getElementById('exAktarBtn'); if (!b) return;
+  var n = EX.satirlar.filter(function (o) { return !o.hata; }).length, s = EX.degistir ? (EX.sil || []).length : 0;
+  b.innerHTML = IK.tik + n + ' vardiyayı aktar' + (s ? ', ' + s + ' eskisini kaldır' : '');
 }
 function excelAktar(btn) {
   var iyi = EX.satirlar.filter(function (o) { return !o.hata; });
   var b = mesgul(btn, 'Aktarılıyor…');
-  api('vardiyaEkleToplu', token(), iyi.map(function (o) { return { kuryeId: o.k.id, tarih: o.tarih, bas: o.bas, bit: o.bit, not: o.not, restoranId: o.r ? o.r.id : '' }; })).then(function (r) {
+  var sil = EX.degistir && EX.sil ? EX.sil.map(function (v) { return v.id; }) : [];
+  (sil.length ? api('vardiyaSil', token(), sil) : Promise.resolve(0)).then(function (silinen) {
+    EX.sil = []; EX.degistir = false;
+    return api('vardiyaEkleToplu', token(), iyi.map(function (o) { return { kuryeId: o.k.id, tarih: o.tarih, bas: o.bas, bit: o.bit, not: o.not, restoranId: o.r ? o.r.id : '' }; }))
+      .then(function (r) { r.silinen = silinen; return r; });
+  }).then(function (r) {
     modalKapat();
     var ilk = iyi.map(function (o) { return o.tarih; }).sort()[0];
     Y.v.hafta = haftaBasi(ilk); Y.v.veri = null;
-    bildir(r.eklenen + ' vardiya aktarıldı' + (r.atlanan ? ', ' + r.atlanan + ' tanesi zaten vardı' : '') + (r.hatali.length ? ', ' + r.hatali.length + ' hatalı' : '') + '.', null, null, 5000);
+    bildir(r.eklenen + ' vardiya aktarıldı' + (r.silinen ? ', ' + r.silinen + ' eski vardiya kaldırıldı' : '') + (r.atlanan ? ', ' + r.atlanan + ' tanesi zaten vardı' : '') + (r.hatali.length ? ', ' + r.hatali.length + ' hatalı' : '') + '.', null, null, 5000);
     if (Y.sekme !== 'vardiya') Y.sekme = 'vardiya';
     ciz(); vardiyaYukle(); yukle(true);
   }).catch(function (er) { b(); if (!hataIsle(er, false)) hataGoster(document.getElementById('exHata'), er); });

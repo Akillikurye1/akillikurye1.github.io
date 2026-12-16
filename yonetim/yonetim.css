@@ -298,3 +298,12 @@ body.yonetim{padding-bottom:40px}
   .bg-grup,.bg-isler{max-width:760px}
   .bg-diger{max-width:760px}
 }
+/* Excel aktarımında eski vardiyaları kaldırma */
+.ex-degistir{display:flex;gap:10px;align-items:flex-start;background:#FFF8E1;border:1px solid #F3D27A;border-radius:12px;padding:12px;margin:12px 0 6px;cursor:pointer;font-size:13.5px;line-height:1.4}
+.ex-degistir input{width:20px;height:20px;min-height:0;flex:none;margin:1px 0 0;accent-color:#B45309}
+.ex-degistir span{font-weight:500}
+.ex-degistir b:first-child{display:block;font-size:14.5px;margin-bottom:2px;font-weight:800}
+.ex-sil{margin:0 0 6px;font-size:13px}
+.ex-sil summary{cursor:pointer;color:var(--ana);font-weight:600;padding:4px 0}
+.ex-sil ul{margin:4px 0 0;padding-left:18px;max-height:180px;overflow:auto}
+.ex-sil li{margin:2px 0}
