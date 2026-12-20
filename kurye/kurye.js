@@ -904,7 +904,7 @@ function hkChip(x) {
 function hakedisBekleyenKartHtml() {
   return (S.veri.hakedisler || []).filter(function (x) { return x.durum === 'Onay bekliyor'; }).map(function (x) {
     return '<div class="uyari-kart hakedis-bekliyor" role="alert"><div class="zil">' + IK.cuzdan + '</div><div class="govde">' +
-      '<b>Hakedişini kontrol et</b><span>' + esc(hkAralik(x) + ' haftası · net ' + tl(x.net) + '. Saatlerini ve paketlerini kontrol edip onayla; hata varsa nedenini yazıp reddet.') + '</span>' +
+      '<b>Hakedişini kontrol et</b><span>' + esc((x.restoran ? x.restoran + ' · ' : '') + hkAralik(x) + ' haftası · net ' + tl(x.net) + '. Saatlerini ve paketlerini kontrol edip onayla; hata varsa nedenini yazıp reddet.') + '</span>' +
       '<div class="dugmeler"><button class="btn beyaz" data-is="hakedisAc" data-id="' + esc(x.id) + '">' + IK.cuzdan + 'İncele ve onayla</button></div></div></div>';
   }).join('');
 }
@@ -912,7 +912,7 @@ function hakedisListeHtml() {
   var l = S.veri.hakedisler || [];
   if (!l.length) return '';
   return '<div class="kart hk-liste"><h2>Haftalık hakedişlerim</h2>' + l.map(function (x) {
-    return '<button class="hk-satir" data-is="hakedisAc" data-id="' + esc(x.id) + '"><div><b>' + esc(hkAralik(x)) + '</b><span>' + saatF(x.sure) + ' · ' + sayiF(x.paket + x.cift) + ' paket' +
+    return '<button class="hk-satir" data-is="hakedisAc" data-id="' + esc(x.id) + '"><div><b>' + esc(hkAralik(x)) + '</b><span>' + (x.restoran ? esc(x.restoran) + ' · ' : '') + saatF(x.sure) + ' · ' + sayiF(x.paket + x.cift) + ' paket' +
       (x.kesinti ? ' · ' + tl(x.kesinti) + ' kesinti' : '') + '</span></div><div class="sag"><b>' + tl(x.net) + '</b>' + hkChip(x) + '</div></button>';
   }).join('') + '</div>';
 }
@@ -920,7 +920,7 @@ function hakedisAc(id) {
   var x = (S.veri.hakedisler || []).filter(function (h) { return h.id === id; })[0];
   if (!x) return;
   var bek = x.durum === 'Onay bekliyor';
-  var h = '<h2>Hakediş · ' + esc(hkAralik(x)) + '</h2><div class="hk-chipler">' + hkChip(x) + (x.cevap ? '<span class="soluk">' + esc(x.cevap) + '</span>' : '') + '</div>' +
+  var h = '<h2>Hakediş · ' + esc(hkAralik(x)) + '</h2>' + (x.restoran ? '<p class="soluk" style="margin:-6px 0 8px">' + esc(x.restoran) + '</p>' : '') + '<div class="hk-chipler">' + hkChip(x) + (x.cevap ? '<span class="soluk">' + esc(x.cevap) + '</span>' : '') + '</div>' +
     (x.yoneticiNot ? '<div class="oneri" style="margin:0 0 12px">Yöneticinin notu: ' + esc(x.yoneticiNot) + '</div>' : '') +
     (x.durum === 'İtiraz etti' ? '<div class="oneri" style="margin:0 0 12px">İtirazın: ' + esc(x.neden) + '<br>Yöneticin düzeltip tekrar gönderince burada yeniden onaylarsın.</div>' : '') +
     '<div class="hk-toplam"><div><span>Çalışma</span><b>' + saatF(x.sure) + '</b></div><div><span>Paket</span><b>' + sayiF(x.paket) + (x.cift ? ' + ' + x.cift + ' çift' : '') + '</b></div>' +

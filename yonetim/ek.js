@@ -390,9 +390,9 @@ function sabahAc() {
 }
 /* --- Açık vardiya --- */
 function acikVardiyaAc() {
-  var hb = Y.v.hafta || haftaBasi(tarihStr());
+  var hb = Y.v.gun || isGunu();
   modalAc('<h2>Açık vardiya ekle</h2><p class="soluk">Kuryesi henüz belli olmayan vardiya. Sonra kurye atarsın.</p><form id="fAcik" novalidate>' + alanHtml(['restoranId', 'Restoran', 'restoran']) +
-    '<label>Günler</label><div class="secenek">' + [0, 1, 2, 3, 4, 5, 6].map(function (i) { var t = gunEkle(hb, i); return '<label><input type="checkbox" name="avg" value="' + t + '"><span>' + GUNLER[i] + ' ' + tarihGoster(t) + '</span></label>'; }).join('') + '</div>' +
+    '<label>Günler</label><div class="secenek">' + [0, 1, 2, 3, 4, 5, 6].map(function (i) { var t = gunEkle(hb, i); return '<label><input type="checkbox" name="avg" value="' + t + '"' + (i ? '' : ' checked') + '><span>' + GUN_K[haftaGunu(t)] + ' ' + tarihGoster(t) + '</span></label>'; }).join('') + '</div>' +
     '<div class="uc-sutun"><div><label for="avB">Başlangıç</label><input id="avB" type="time" value="18:00"></div><div><label for="avS">Bitiş</label><input id="avS" type="time" value="23:00"></div><div><label for="avN">Kişi</label><input id="avN" type="number" min="1" max="20" value="1"></div></div>' +
     '<label for="avNot">Not</label><input id="avNot" maxlength="200"><button class="btn mt" type="submit">Ekle</button><div id="gHata"></div></form>');
   document.getElementById('fAcik').addEventListener('submit', function (e) {
@@ -419,12 +419,17 @@ function vardiyaAtaAc(id) {
 /* ================================================================= */
 /* Kuryeler: süzgeç, ek alanlar, toplu şifre                           */
 /* ================================================================= */
+function araSade(s) { return String(s || '').toLocaleLowerCase('tr').replace(/[ıi̇]/g, 'i').replace(/ş/g, 's').replace(/ğ/g, 'g').replace(/ü/g, 'u').replace(/ö/g, 'o').replace(/ç/g, 'c').replace(/\s+/g, ' ').trim(); }
 function kuryeSuz(l) {
+  var q = araSade(Y.kf.ara), qr = String(Y.kf.ara || '').replace(/\D/g, '');
   return l.filter(function (k) {
+    if (q) { // arama varsa durum süzgeci aranmaz: ayrılanlar da bulunur
+      var m = araSade(k.ad + ' ' + (k.plaka || '')), t = String(k.tel || '') + ' ' + String(k.tel2 || '');
+      return m.indexOf(q) >= 0 || (qr.length >= 3 && t.replace(/\D/g, '').indexOf(qr.replace(/^0/, '')) >= 0);
+    }
     if (Y.kf.durum === 'Aktif' && (k.durum === 'Ayrıldı' || k.durum === 'Pasif')) return false;
     if (Y.kf.durum === 'Ayrıldı' && k.durum !== 'Ayrıldı' && k.durum !== 'Pasif') return false;
     if (Y.kf.tip && k.tip !== Y.kf.tip) return false;
-    if (Y.kf.ara && (k.ad + ' ' + k.tel).toLocaleLowerCase('tr').indexOf(Y.kf.ara.toLocaleLowerCase('tr')) < 0) return false;
     return true;
   });
 }
@@ -435,8 +440,11 @@ function kuryeSuzgecHtml() {
     '<div class="filtre kaydir">' + [['Aktif', 'Aktif'], ['Ayrıldı', 'Ayrılan / pasif'], ['', 'Tümü']].map(function (x) {
       return '<button class="on' + (Y.kf.durum === x[0] ? ' aktif' : '') + '" data-is="kfDurum" data-d="' + x[0] + '">' + x[1] + '</button>';
     }).join('') + '<select id="kfTip" aria-label="Çalışma tipi" style="width:auto;min-height:40px;font-size:14px"><option value="">Tüm tipler</option>' +
-    KURYE_TIPLERI.map(function (t) { return '<option' + (Y.kf.tip === t ? ' selected' : '') + '>' + t + '</option>'; }).join('') + '</select>' +
-    '<input id="kfAra" type="search" placeholder="Ad ya da telefon ara" value="' + esc(Y.kf.ara || '') + '" style="width:auto;min-width:170px;min-height:40px;font-size:14px"></div>';
+    KURYE_TIPLERI.map(function (t) { return '<option' + (Y.kf.tip === t ? ' selected' : '') + '>' + t + '</option>'; }).join('') + '</select></div>';
+}
+/** Kuryeler sekmesinin en üstündeki arama kutusu */
+function kuryeAraHtml() {
+  return '<div class="kurye-ara">' + IK.ara + '<input id="kfAra" type="search" placeholder="Kurye ara: ad, telefon ya da plaka" value="' + esc(Y.kf.ara || '') + '" autocomplete="off" aria-label="Kurye ara"></div>';
 }
 function kuryeChipEk(k) {
   return (k.tip ? '<span class="chip ' + (k.tip === 'Joker' ? 'c-turuncu' : k.tip === 'Günlükçü' ? 'c-bekliyor' : 'c-pasif') + '">' + esc(k.tip) + '</span>' : '') +
@@ -508,13 +516,19 @@ function restoranEkHtml(r) {
     '<details class="ek-alan"><summary>Bu işletmeye özel kurye ücreti</summary><p class="not-kucuk">Boş bırakırsan kuryenin kendi ücreti geçerli. Doldurursan bu işletmedeki tüm mesailerde bu ücret kullanılır (ör. sadece paket başı ödenen işletme).</p>' +
     '<div class="uc-sutun"><div><label for="reHS">Saatlik</label><input id="reHS" type="number" step="0.01" value="' + esc(r.hakSaatlik || '') + '"></div>' +
     '<div><label for="reHP">Paket (faturasız)</label><input id="reHP" type="number" step="0.01" value="' + esc(r.hakPaket || '') + '"></div>' +
-    '<div><label for="reHPF">Paket (faturalı)</label><input id="reHPF" type="number" step="0.01" value="' + esc(r.hakPaketF || '') + '"></div></div></details>';
+    '<div><label for="reHPF">Paket (faturalı)</label><input id="reHPF" type="number" step="0.01" value="' + esc(r.hakPaketF || '') + '"></div></div></details>' +
+    '<details class="ek-alan"' + (r.id && !r.isSaatlik && !r.isPaket ? '' : '') + '><summary>İşletmeden alınacak ücret ve WhatsApp grubu</summary><p class="not-kucuk">Haftalık işletme ekstresi bu ücretlerle hesaplanır: çalışılan saat × saatlik + paket × paket başı. KDV ayrıca eklenir.</p>' +
+    '<div class="uc-sutun"><div><label for="reIS">Saatlik (KDV hariç)</label><input id="reIS" type="number" step="0.01" inputmode="decimal" value="' + esc(r.isSaatlik || '') + '"></div>' +
+    '<div><label for="reIP">Paket başı (KDV hariç)</label><input id="reIP" type="number" step="0.01" inputmode="decimal" value="' + esc(r.isPaket || '') + '"></div>' +
+    '<div><label for="reKDV">KDV %</label><input id="reKDV" type="number" step="1" min="0" max="50" inputmode="numeric" value="' + esc(r.kdv === undefined || r.kdv === '' ? '20' : r.kdv) + '"></div></div>' +
+    '<label for="reWA">Yönetim WhatsApp grubunun adı <span class="soluk" style="font-weight:500">(kadro gönderirken hatırlatılır)</span></label><input id="reWA" maxlength="200" value="' + esc(r.waGrup || '') + '" placeholder="Ör. Mogaf Kayaşehir Yönetim"></details>';
 }
 function restoranEkOku() {
   function gl(ad) { return GUNLER.map(function (g, i) { return val(ad + i); }); }
   return { kurallar: (document.getElementById('reKural') || {}).value || '', yetkili: val('reYet'), yetkiliTel: val('reYetT'), bolge: val('reBolge'),
     girisKodu: val('reKod'), acilis: val('reAc'), kapanis: val('reKap'), saatKurali: kuralCoz((document.getElementById('reSK') || {}).value), hedef: gl('reH'), izinKota: gl('reK'),
-    kotaKapat: document.getElementById('reKK').checked, hakSaatlik: val('reHS'), hakPaket: val('reHP'), hakPaketF: val('reHPF') };
+    kotaKapat: document.getElementById('reKK').checked, hakSaatlik: val('reHS'), hakPaket: val('reHP'), hakPaketF: val('reHPF'),
+    isSaatlik: val('reIS'), isPaket: val('reIP'), kdv: val('reKDV'), waGrup: val('reWA') };
 }
 function sefLinkUrl(a) { return location.href.replace(/[#?].*$/, '').replace(/yonetim\/.*$/, 'sef/') + '?k=' + a; }
 function sefLinkAc(rid, gm) {

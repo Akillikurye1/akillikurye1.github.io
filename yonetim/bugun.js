@@ -1,21 +1,22 @@
 /* Akıllı Kurye – Bugün sekmesi (sade takip ekranı).
- * Üstte dört sayı (Dikkat / Mesaide / Sıradaki / Bitti) aynı zamanda süzgeçtir.
- * Her kurye tek satır: ad, restoran ve saat, tek bir durum etiketi, arama düğmesi.
+ * Yalnız seçilen iş gününün vardiyaları; üstte dikkat ve yaklaşanlar, altta restoran restoran.
+ * Dört sayı (Dikkat / Mesaide / Sıradaki / Bitti) aynı zamanda süzgeçtir. Geçmiş/gelecek gün takvimden seçilir.
  * Ayrıntılar ve işlemler (Gelmeyecek, Bıraktı, adına başlat, işletmeye bilgi…) satıra dokununca açılır. */
-if (!Y.bg) Y.bg = { filtre: '', restoran: '' };
+if (!Y.bg) Y.bg = { filtre: '', tarih: '' };
 
 var BG_GRUP = [
   ['sorun', 'Dikkat', 'Geç kalan, gelmeyen, uyarıya cevap vermeyen, restorandan uzaklaşan'],
   ['mesaide', 'Mesaide', 'Şu an çalışanlar'],
-  ['sirada', 'Sıradaki', 'Önümüzdeki saatlerde başlayacaklar'],
-  ['bitti', 'Bitti', 'Bugün mesaisini bitirenler, izinli ve gelmeyecekler']
+  ['sirada', 'Sıradaki', 'Bugün başlayacaklar'],
+  ['bitti', 'Bitti', 'Mesaisini bitirenler, izinli ve gelmeyecekler']
 ];
+var BG_YAKIN_DK = 90; // bu kadar dakika içinde başlayacaklar "Yaklaşanlar"da görünür
 
-/** Vardiya takibi ve açık mesaileri tek listede birleştirir; her kayda bir grup ve tek etiket verir. */
+/** Günün vardiya takibi ve açık mesaileri tek listede birleştirir; her kayda bir grup ve tek etiket verir. */
 function bgListe() {
   var d = Y.veri, z = simdi(), ac = aciklar(), l = [], gorulen = {};
   takipListesi().forEach(function (t) {
-    var v = t.v, m = null, o = { id: 'v' + v.id, t: t, v: v, k: t.k, restoran: v.restoran || '', restoranId: v.restoranId || '', saat: v.bas + '–' + v.bit, gun: v.tarih };
+    var v = t.v, m = null, o = { id: 'v' + v.id, t: t, v: v, k: t.k, restoran: v.restoran || '', restoranId: v.restoranId || '', saat: v.bas + '–' + v.bit, gun: v.tarih, ss: saatSira(v.bas) + (v.tarih > isGunu() ? 1440 : 0) };
     if (v.mesai && v.mesai.durum === 'Mesaide') m = ac.filter(function (x) { return x.id === v.mesai.id || (x.kuryeId === v.kuryeId && !gorulen[x.id]); })[0] || null;
     if (m) gorulen[m.id] = 1;
     o.m = m;
@@ -31,13 +32,16 @@ function bgListe() {
     } else if (t.sorun) {
       o.grup = 'sorun'; o.etiket = t.durum === 'Açık' ? 'Kurye yok' : /kaldı$/.test(t.durum) ? t.alt.replace(/^"(.+)" demedi.*$/, '$1 demedi') : t.durum;
       o.renk = 'kirmizi'; o.alt = t.alt; o.sira = v.basMs;
+    } else if (t.durum === 'Gelmedi') {
+      o.grup = 'bitti'; o.etiket = 'Gelmedi'; o.renk = 'kirmizi'; o.alt = t.alt; o.sira = -v.basMs;
     } else if (t.durum === 'İzinli' || t.durum === 'Gelmeyecek') {
       o.grup = 'bitti'; o.etiket = t.durum; o.renk = 'gri'; o.alt = t.alt; o.sira = -v.basMs;
+    } else if (t.durum === 'Açık' && v.bitMs < z) {
+      o.grup = 'bitti'; o.etiket = 'Kurye yoktu'; o.renk = 'gri'; o.alt = t.alt; o.sira = -v.basMs;
     } else {
       o.grup = 'sirada'; o.sira = v.basMs; o.alt = t.alt;
       o.etiket = t.durum === 'Planlandı' ? kalanF(v.basMs - z) + ' sonra' : t.durum === 'Açık' ? 'Kurye yok' : t.durum;
       o.renk = t.durum === 'Açık' ? 'turuncu' : v.basMs - z < 60 * 60000 ? 'sari' : 'mavi';
-      if (t.durum === 'Planlandı' && v.tarih !== tarihStr(z)) { o.etiket = tarihUzun(v.tarih).split(',')[0] + ' ' + v.bas; o.gunVar = 1; }
     }
     l.push(o);
   });
@@ -45,7 +49,7 @@ function bgListe() {
   ac.forEach(function (m) {
     if (gorulen[m.id] || l.some(function (o) { return o.v && o.v.mesai && o.v.mesai.id === m.id; })) return;
     var k = kurye(m.kuryeId) || { id: m.kuryeId, ad: m.kurye }, kotu = m.terkZaman || (m.terkUyari && !m.terkCevap);
-    l.push({ id: 'm' + m.id, k: k, m: m, restoran: m.restoran || '', restoranId: m.restoranId || '', saat: 'Giriş ' + m.giris.slice(11), gun: m.giris.slice(0, 10),
+    l.push({ id: 'm' + m.id, k: k, m: m, restoran: m.restoran || '', restoranId: m.restoranId || '', saat: 'Giriş ' + m.giris.slice(11), gun: m.giris.slice(0, 10), ss: saatSira(m.giris.slice(11)),
       grup: kotu ? 'sorun' : 'mesaide', etiket: kotu ? (m.terkZaman ? 'İzinsiz terk' : 'Restorandan uzak') : 'Mesaide', renk: kotu ? 'kirmizi' : 'yesil',
       alt: sureF((z - m.girisMs) / 60000) + ' · vardiyasız', sira: m.girisMs });
   });
@@ -55,16 +59,16 @@ function bgListe() {
 function bgSayilar(l) { var s = { sorun: 0, mesaide: 0, sirada: 0, bitti: 0 }; l.forEach(function (o) { s[o.grup]++; }); return s; }
 
 function canliSayfa() {
-  var d = Y.veri, z = simdi(), bugun = tarihStr(z), tum = bgListe();
-  var rl = (d.restoranlar || []).filter(function (r) { return tum.some(function (o) { return o.restoranId === r.id; }); });
-  if (Y.bg.restoran && !rl.some(function (r) { return r.id === Y.bg.restoran; })) Y.bg.restoran = '';
-  var l = Y.bg.restoran ? tum.filter(function (o) { return o.restoranId === Y.bg.restoran; }) : tum, say = bgSayilar(l);
+  var ig = isGunu();
+  if (Y.bg.tarih && Y.bg.tarih !== ig) return bgGunSayfa(Y.bg.tarih);
+  var z = simdi(), tum = bgListe(), say = bgSayilar(tum);
+  var l = Y.bg.filtre ? tum.filter(function (o) { return o.grup === Y.bg.filtre; }) : tum;
 
-  var h = '<div class="bg-bas"><div><h1>Bugün</h1><span>' + esc(tarihUzun(bugun)) + ' · ' + esc(saatStr(z)) + '</span></div>' +
-    (rl.length > 1 ? '<select id="bgRestoran" aria-label="Restoran seç"><option value="">Tüm restoranlar</option>' + rl.map(function (r) {
-      return '<option value="' + esc(r.id) + '"' + (Y.bg.restoran === r.id ? ' selected' : '') + '>' + esc(r.ad) + '</option>'; }).join('') + '</select>' : '') + '</div>';
-
-  h += bgYapilacaklar();
+  var h = '<div class="bg-bas"><div><h1>Bugün</h1><span>' + esc(saatStr(z)) + ' · ' + restoranGrupla(tum).filter(function (g) { return g.id; }).length + ' restoranda ' + tum.length + ' kurye</span></div></div>';
+  h += gunNavHtml(ig, 'bgGun');
+  var isl = bgYapilacaklar(), hat = kgHatirlatma();
+  if (hat) isl = isl ? isl.replace('<div class="bg-isler">', '<div class="bg-isler">' + hat) : '<div class="bg-isler">' + hat + '</div>';
+  h += isl;
 
   h += '<div class="bg-sayilar">' + BG_GRUP.map(function (g) {
     return '<button class="bg-sayi ' + g[0] + (Y.bg.filtre === g[0] ? ' secili' : '') + (say[g[0]] ? '' : ' bos') + '" data-is="bgFiltre" data-f="' + g[0] + '" aria-pressed="' + (Y.bg.filtre === g[0]) + '">' +
@@ -72,31 +76,86 @@ function canliSayfa() {
   }).join('') + '</div>';
 
   if (!tum.length) {
-    h += '<div class="kart bos-mesaj">' + IK.takvim + 'Önümüzdeki saatlerde vardiya yok.<br><button class="btn kucuk mt" data-is="sekme" data-s="vardiya">Vardiya gir</button></div>';
-  } else {
-    var gruplar = Y.bg.filtre ? BG_GRUP.filter(function (g) { return g[0] === Y.bg.filtre; }) : BG_GRUP;
-    gruplar.forEach(function (g) {
-      var gl = l.filter(function (o) { return o.grup === g[0]; }).sort(function (a, b) { return a.sira - b.sira; });
-      if (!gl.length) { if (Y.bg.filtre) h += '<div class="kart bos-mesaj" style="padding:20px">' + (g[0] === 'sorun' ? IK.onay + 'Şu an dikkat gerektiren kurye yok.' : 'Bu grupta kurye yok.') + '</div>'; return; }
-      var kapali = g[0] === 'bitti' && !Y.bg.filtre && !Y.bg.bittiAcik;
-      h += '<section class="bg-grup ' + g[0] + '"><h3>' + g[1] + ' <span>' + gl.length + '</span>' +
-        (g[0] === 'bitti' && !Y.bg.filtre ? '<button class="metin-btn" data-is="bgBitti">' + (kapali ? 'Göster' : 'Gizle') + '</button>' : '') + '</h3>';
-      if (!kapali) h += '<div class="bg-liste">' + gl.map(bgSatir).join('') + '</div>';
-      h += '</section>';
-    });
+    h += '<div class="kart bos-mesaj">' + IK.takvim + 'Bugün için vardiya yok.<br><button class="btn kucuk mt" data-is="sekme" data-s="vardiya">Vardiya gir</button></div>';
+    return h + bgDiger();
   }
+  // Yaklaşanlar ve dikkat: hangi restoranda olursa olsun en üstte
+  if (!Y.bg.filtre) {
+    var dikkat = tum.filter(function (o) { return o.grup === 'sorun'; }).sort(function (a, b) { return a.sira - b.sira; });
+    var yakin = tum.filter(function (o) { return o.grup === 'sirada' && o.v && o.v.basMs - z <= BG_YAKIN_DK * 60000; }).sort(function (a, b) { return a.sira - b.sira; });
+    if (dikkat.length) h += '<section class="bg-grup sorun"><h3>Dikkat <span>' + dikkat.length + '</span></h3><div class="bg-liste">' + dikkat.map(function (o) { return bgSatir(o); }).join('') + '</div></section>';
+    if (yakin.length) h += '<section class="bg-grup yakin"><h3>Yaklaşanlar <span>' + yakin.length + '</span><small>' + BG_YAKIN_DK + ' dk içinde başlayacak</small></h3><div class="bg-liste">' + yakin.map(function (o) { return bgSatir(o); }).join('') + '</div></section>';
+  }
+  // Restoran restoran
+  var gr = restoranGrupla(l);
+  if (!gr.length) h += '<div class="kart bos-mesaj" style="padding:20px">' + (Y.bg.filtre === 'sorun' ? IK.onay + 'Şu an dikkat gerektiren kurye yok.' : 'Bu grupta kurye yok.') + '</div>';
+  gr.forEach(function (g) {
+    var s = bgSayilar(g.l), ozet = [];
+    if (s.sorun) ozet.push('<em class="k">' + s.sorun + ' dikkat</em>');
+    if (s.mesaide) ozet.push('<em class="y">' + s.mesaide + ' mesaide</em>');
+    if (s.sirada) ozet.push(s.sirada + ' sırada');
+    if (s.bitti) ozet.push(s.bitti + ' bitti');
+    var sirali = g.l.slice().sort(function (a, b) { return a.ss - b.ss || String(a.k.ad || '').localeCompare(String(b.k.ad || ''), 'tr'); });
+    h += '<section class="rk"><div class="rk-bas"><b>' + esc(g.ad) + '</b><span>' + ozet.join(' · ') + '</span></div><div class="bg-liste">' + sirali.map(function (o) { return bgSatir(o, true); }).join('') + '</div></section>';
+  });
   h += bgDiger();
   return h;
 }
 
-function bgSatir(o) {
+/** Geçmiş ya da gelecek bir gün: restoran restoran kadro ve kim çalıştı */
+function bgGunSayfa(t) {
+  var h = '<div class="bg-bas"><div><h1>' + esc(gunAdi(t) || (t < isGunu() ? 'Geçmiş gün' : 'Gelecek gün')) + '</h1><span>' + esc(gunYazi(t)) + '</span></div></div>';
+  h += gunNavHtml(t, 'bgGun');
+  var vl = gunVeri(t), c = GUN_ON[t] || {};
+  if (!vl) return h + (c.hata ? '<div class="hata-mesaj">' + esc(c.hata) + '</div>' : '<div class="yukleniyor"><span class="donuyor"></span></div>');
+  return h + gunOzetHtml(vl, t) + gunRestoranlarHtml(vl, t, false);
+}
+/** Günün sayıları: çalıştı / gelmedi / izinli / planlı */
+function gunOzetHtml(vl, t) {
+  var s = { calisti: 0, gelmedi: 0, izin: 0, plan: 0, dk: 0 }, z = simdi();
+  vl.forEach(function (v) {
+    if (v.durum === 'İptal') return;
+    s.dk += (v.bitMs - v.basMs) / 60000;
+    if (v.mesai) s.calisti++;
+    else if (v.durum === 'İzinli' || v.durum === 'Gelmeyecek') s.izin++;
+    else if (v.bitMs < z && v.kuryeId) s.gelmedi++;
+    else s.plan++;
+  });
+  var k = [['calisti', 'Çalıştı'], ['gelmedi', 'Gelmedi'], ['izin', 'İzinli / gelmeyecek'], ['plan', t >= isGunu() ? 'Planlı' : 'Kayıtsız / açık']];
+  return '<div class="gun-ozet">' + k.filter(function (x) { return s[x[0]] || x[0] === 'calisti' || (x[0] === 'plan' && t >= isGunu()); }).map(function (x) {
+    return '<div class="' + x[0] + '"><b>' + s[x[0]] + '</b><span>' + x[1] + '</span></div>'; }).join('') + '</div>';
+}
+/** Restoran kartları: her satır saat, kurye, durum. vardiyaSayfasi: başlıkta ekle düğmesi */
+function gunRestoranlarHtml(vl, t, vardiyaSayfasi) {
+  var gr = restoranGrupla(vl.filter(function (v) { return v.durum !== 'İptal'; }));
+  if (!gr.length) return '<div class="kart bos-mesaj">' + IK.takvim + esc(gunYazi(t)) + ' için vardiya yok.' +
+    '<br><button class="btn kucuk mt sari" data-is="vEkleAc" data-t="' + t + '">' + IK.arti + 'Vardiya ekle</button></div>';
+  return gr.map(function (g) {
+    var l = g.l.slice().sort(function (a, b) { return saatSira(a.bas) - saatSira(b.bas) || String(a.kurye).localeCompare(String(b.kurye), 'tr'); });
+    var calisan = l.filter(function (v) { return v.mesai; }).length;
+    return '<section class="rk"><div class="rk-bas"><b>' + esc(g.ad) + '</b><span>' + l.length + ' kurye' + (calisan && !vardiyaSayfasi ? ' · ' + calisan + ' çalıştı' : '') + '</span>' +
+      (vardiyaSayfasi ? '<button class="ikon-btn" data-is="vEkleAc" data-t="' + t + '" data-r="' + esc(g.id) + '" aria-label="' + esc(g.ad) + ' için vardiya ekle">' + IK.arti + '</button>' : '') + '</div>' +
+      '<div class="bg-liste">' + l.map(gunSatir).join('') + '</div></section>';
+  }).join('');
+}
+function gunSatir(v) {
+  var ch = vardiyaChip(v), alt = '';
+  if (v.mesai) alt = 'Giriş ' + v.mesai.giris.slice(-5) + (v.mesai.cikis ? ' · çıkış ' + v.mesai.cikis.slice(-5) : '') + (v.mesai.gecikme > (Y.veri.ayar.tolerans || 0) ? ' · ' + v.mesai.gecikme + ' dk geç' : '');
+  else if (v.not) alt = v.not;
+  return '<button class="gs" data-is="vDuzenle" data-id="' + esc(v.id) + '"><span class="sa">' + v.bas + '<small>' + v.bit + '</small></span>' +
+    '<span class="ad"><b>' + esc(v.kurye || 'Açık vardiya') + '</b>' + (alt ? '<small>' + esc(alt) + '</small>' : '') + '</span>' +
+    (ch ? '<span class="chip ' + ch[1] + '">' + esc(ch[0]) + '</span>' : '') + '</button>';
+}
+function bgGunSec(t) { Y.bg.tarih = t === isGunu() ? '' : t; Y.bg.filtre = ''; ciz(); window.scrollTo(0, 0); }
+
+function bgSatir(o, restoranYok) {
   var k = o.k, z = simdi(), ara = o.grup !== 'bitti' && k && k.tel;
-  var gunEk = o.gun && o.gun !== tarihStr(z) && !o.gunVar ? tarihUzun(o.gun).split(',')[0] + ' · ' : '';
+  var gunEk = o.gun && o.gun !== isGunu() ? (gunAdi(o.gun) || tarihGoster(o.gun)) + ' · ' : '';
   return '<div class="bg-satir ' + o.renk + '" data-is="bgAc" data-id="' + esc(o.id) + '" role="button" tabindex="0">' +
     avatar(k.id ? k : { id: 'x', ad: '?' }) +
     '<div class="g"><b>' + esc(k.ad || 'Açık vardiya') + '</b>' +
     '<span class="s2"><em class="bg-etiket">' + esc(o.etiket) + '</em>' + (o.grup === 'sirada' && o.v && o.v.kuryeId && o.v.basMs - z <= Y.veri.ayar.uyariDk * 60000 ? bgNoktalar(o.v) : '') +
-    '<i>' + esc(gunEk + [o.saat, o.restoran].filter(Boolean).join(' · ')) + '</i></span></div>' +
+    '<i>' + esc(gunEk + [o.saat, restoranYok ? '' : o.restoran].filter(Boolean).join(' · ')) + '</i></span></div>' +
     (ara ? '<a class="ikon-btn yesil" href="' + esc(telLink(k.tel)) + '" aria-label="' + esc(k.ad) + ' ara" data-durdur="1">' + IK.tel + '</a>' : '<span class="bg-bosluk"></span>') +
     '</div>';
 }
@@ -182,6 +241,7 @@ function bgAc(id) {
 
 eylemleriBagla({
   bgFiltre: function (el) { var f = el.getAttribute('data-f'); Y.bg.filtre = Y.bg.filtre === f ? '' : f; ciz(); },
+  bgGun: function (el) { bgGunSec(gunKaydir(Y.bg.tarih, el)); },
   bgBitti: function () { Y.bg.bittiAcik = !Y.bg.bittiAcik; ciz(); },
   bgAc: function (el, e) { if (e && e.target && e.target.closest && e.target.closest('[data-durdur]')) return; bgAc(el.getAttribute('data-id')); },
   bgDiger: function (el) {
@@ -189,7 +249,6 @@ eylemleriBagla({
     var b = document.querySelector('.bg-bolum[data-b="' + Y.bg.diger + '"]'); if (b) b.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
 });
-document.addEventListener('change', function (e) { if (e.target && e.target.id === 'bgRestoran') { Y.bg.restoran = e.target.value; ciz(); } });
 document.addEventListener('toggle', function (e) {
   var t = e.target; if (!t || !t.classList || !t.classList.contains('bg-bolum')) return;
   if (t.open) Y.bg.diger = t.getAttribute('data-b'); else if (Y.bg.diger === t.getAttribute('data-b')) Y.bg.diger = '';

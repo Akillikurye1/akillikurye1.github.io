@@ -3,7 +3,7 @@ var $app = document.getElementById('app');
 var YT = 'ak_yonetici_token';
 var Y = {
   veri: null, sekme: 'canli', aralik: 'buhafta', bas: '', bit: '', secili: {}, yukleniyor: false,
-  v: { hafta: '', veri: null, kurye: '', yukleniyor: false, hata: '' }
+  v: { gun: '', veri: null, kurye: '', yukleniyor: false, hata: '', link: {} }
 };
 function token() { return depo.al(YT); }
 function simdi() { return Date.now() + (Y.fark || 0); }
@@ -62,11 +62,12 @@ function yukle(sessiz) {
   });
 }
 function vardiyaYukle() {
-  if (!Y.v.hafta) Y.v.hafta = haftaBasi(tarihStr());
-  var h = Y.v.hafta;
+  if (!Y.v.gun) Y.v.gun = isGunu();
+  var h = Y.v.gun;
   Y.v.yukleniyor = true;
-  return api('vardiyaListe', token(), h, gunEkle(h, 6)).then(function (r) {
-    if (h !== Y.v.hafta) return;
+  if (typeof gunVeriSil === 'function') gunVeriSil();
+  return api('vardiyaListe', token(), h, h).then(function (r) {
+    if (h !== Y.v.gun) return;
     Y.v.veri = r; Y.v.yukleniyor = false; Y.v.hata = '';
     if (Y.sekme === 'vardiya' && !modalAcik()) ciz();
   }).catch(function (e) { Y.v.yukleniyor = false; if (!hataIsle(e, false)) { Y.v.hata = hataMetni(e); if (Y.sekme === 'vardiya') ciz(); } });
@@ -146,9 +147,10 @@ function aramaHtml(v) {
   }).join(' · ') + '</div>';
 }
 function takipListesi() {
-  var d = Y.veri, z = simdi(), a = d.ayar;
+  var d = Y.veri, z = simdi(), a = d.ayar, ig = isGunu();
+  // yalnız iş gününün vardiyaları (+ ertesi günün 3 saat içinde başlayanları ve hâlâ sürenler)
   return (d.yakinVardiyalar || []).filter(function (v) {
-    return v.bitMs > z - 3 * 3600000 && v.basMs < z + 20 * 3600000 && v.durum !== 'İptal';
+    return v.durum !== 'İptal' && (v.tarih === ig || (v.tarih > ig && v.basMs < z + 3 * 3600000) || (v.tarih < ig && v.bitMs > z - 3600000));
   }).map(function (v) {
     var k = kurye(v.kuryeId) || { id: v.kuryeId, ad: v.kurye || 'Açık vardiya' }, dk = (v.basMs - z) / 60000, t = { v: v, k: k, sorun: false, ara: false, bekleyen: '' };
     if (!v.kuryeId) { t.durum = 'Açık'; t.c = 'c-turuncu'; t.alt = 'Kurye atanmadı'; t.sorun = v.basMs - z < 3 * 3600000 && v.bitMs > z; return t; }
@@ -162,7 +164,7 @@ function takipListesi() {
     if (v.mesai) {
       if (v.mesai.durum === 'Mesaide') { t.durum = 'Mesaide'; t.c = 'c-acik'; t.alt = 'Giriş ' + v.mesai.giris + (v.mesai.gecikme > a.tolerans ? ' · ' + v.mesai.gecikme + ' dk geç' : ''); }
       else { t.durum = 'Bitirdi'; t.c = 'c-onay'; t.alt = v.mesai.giris + '–' + v.mesai.cikis; }
-    } else if (v.bitMs < z) { t.durum = 'Gelmedi'; t.c = 'c-red'; t.alt = 'Vardiya bitti, mesai açılmadı'; t.sorun = true; t.ara = true; }
+    } else if (v.bitMs < z) { t.durum = 'Gelmedi'; t.c = 'c-red'; t.alt = 'Vardiya bitti, mesai açılmadı'; t.sorun = v.bitMs > z - 3 * 3600000; t.ara = t.sorun; }
     else if (dk <= 0) {
       var gec = Math.floor(-dk);
       t.ara = true;
@@ -190,46 +192,33 @@ function takipListesi() {
 /* Vardiyalar                                                         */
 /* ================================================================= */
 function vardiyaSayfa() {
-  if (!Y.v.hafta) Y.v.hafta = haftaBasi(tarihStr());
-  var hb = Y.v.hafta, hs = gunEkle(hb, 6), bugun = tarihStr(simdi());
+  if (!Y.v.gun) Y.v.gun = isGunu();
+  var t = Y.v.gun, d = Y.veri;
+  var link = Y.v.link[t] || d.kadro;
   var h = '<div class="b-bas"><h1>Vardiyalar</h1><div class="dugmeler">' +
-    '<button class="btn kucuk ikincil" data-is="vKopyala">' + IK.kopya + 'Geçen haftayı kopyala</button>' +
+    (link ? '<a class="btn kucuk ikincil" href="' + esc(link) + '" target="_blank" rel="noopener">' + IK.dosya + 'Drive tablosu</a>' : '') +
     '<button class="btn kucuk ikincil" data-is="excelAc">' + IK.yukle + 'Excel\'den aktar</button>' +
     '<button class="btn kucuk ikincil" data-is="acikVardiyaAc">' + IK.arti + 'Açık vardiya</button>' +
-    '<button class="btn kucuk sari" data-is="vEkleAc">' + IK.arti + 'Vardiya ekle</button></div></div>';
-  h += '<div class="hafta-nav"><button class="ikon-btn" data-is="vHafta" data-n="-7" aria-label="Önceki hafta">' + IK.geri + '</button>' +
-    '<div class="baslik">' + esc(tarihGoster(hb) + ' – ' + tarihGoster(hs)) + '</div>' +
-    '<button class="ikon-btn" data-is="vHafta" data-n="7" aria-label="Sonraki hafta">' + IK.ok + '</button>' +
-    (hb !== haftaBasi(bugun) ? '<button class="btn kucuk ikincil" data-is="vHafta" data-n="0">Bu hafta</button>' : '') +
-    '<select id="vKurye" aria-label="Kurye süz" style="width:auto;min-height:44px;font-size:14px;margin-left:auto"><option value="">Tüm kuryeler</option>' +
-    Y.veri.kuryeler.filter(function (k) { return k.durum !== 'Onay bekliyor'; }).map(function (k) {
-      return '<option value="' + esc(k.id) + '"' + (Y.v.kurye === k.id ? ' selected' : '') + '>' + esc(k.ad) + '</option>';
-    }).join('') + '</select></div>';
+    '<button class="btn kucuk sari" data-is="vEkleAc" data-t="' + t + '">' + IK.arti + 'Vardiya ekle</button></div></div>';
+  h += gunNavHtml(t, 'vGun');
   if (Y.v.hata && !Y.v.veri) return h + '<div class="hata-mesaj">' + esc(Y.v.hata) + '</div>';
-  if (!Y.v.veri || Y.v.veri.bas !== hb) {
+  if (!Y.v.veri || Y.v.veri.bas !== t) {
     if (!Y.v.yukleniyor) setTimeout(vardiyaYukle, 0);
     return h + '<div class="yukleniyor"><span class="donuyor"></span></div>';
   }
-  var list = Y.v.veri.vardiyalar.filter(function (v) { return !Y.v.kurye || v.kuryeId === Y.v.kurye; });
-  var toplam = 0;
-  list.forEach(function (v) { toplam += (v.bitMs - v.basMs) / 60000; });
-  h += '<p class="donem">' + list.length + ' vardiya · ' + saatF(toplam) + ' planlı çalışma</p><div class="hafta-izgara">';
-  for (var i = 0; i < 7; i++) {
-    var t = gunEkle(hb, i), gunL = list.filter(function (v) { return v.tarih === t; });
-    h += '<div class="gun' + (t === bugun ? ' bugun' : '') + '"><div class="gun-bas"><div><b>' + GUNLER[i] + '</b> <span>' + esc(tarihGoster(t)) + (t === bugun ? ' · Bugün' : '') + ' · ' + gunL.length + ' vardiya</span></div>' +
-      '<button class="ikon-btn" data-is="vEkleAc" data-t="' + t + '" aria-label="' + GUNLER[i] + ' için vardiya ekle">' + IK.arti + '</button></div>';
-    if (!gunL.length) h += '<div class="bos">Vardiya yok</div>';
-    gunL.forEach(function (v) {
-      var ch = vardiyaChip(v);
-      h += '<button class="vs" data-is="vDuzenle" data-id="' + esc(v.id) + '"><span class="nk" style="background:' + kuryeRengi(v.kuryeId) + '"></span><span class="ad">' + esc(v.kurye || 'Açık vardiya') +
-        (v.restoran ? '<small>' + esc(v.restoran) + '</small>' : '') + '</span>' +
-        (ch ? '<span class="chip ' + ch[1] + '">' + esc(ch[0]) + '</span>' : '') + '<span class="sa">' + v.bas + '–' + v.bit + '</span></button>';
-    });
-    h += '</div>';
+  if (d.kadro && !Y.v.link[t] && !Y.v.linkIstek) {
+    Y.v.linkIstek = 1;
+    api('kadroLinki', token(), t).then(function (u) { Y.v.linkIstek = 0; if (u) { Y.v.link[t] = u; var a = document.querySelector('a[href="' + d.kadro + '"]'); if (a) a.href = u; } }).catch(function () { Y.v.linkIstek = 0; });
   }
-  h += '</div>';
+  var list = Y.v.veri.vardiyalar.filter(function (v) { return v.durum !== 'İptal'; }), toplam = 0, rs = {};
+  list.forEach(function (v) { toplam += (v.bitMs - v.basMs) / 60000; if (v.restoranId) rs[v.restoranId] = 1; });
+  if (list.length) h += '<div class="gun-satir"><p class="donem">' + list.length + ' vardiya · ' + Object.keys(rs).length + ' restoran · ' + saatF(toplam) + ' planlı</p>' +
+    '<button class="btn kucuk yesil" data-is="kgAcGun">' + IK.whatsapp + 'Restoranlara gönder</button></div>';
+  h += gunRestoranlarHtml(list, t, true);
+  if (list.length) h += '<p class="not-kucuk">Vardiyalar Drive\'daki "Günlük Kadro" tablosuyla eşit tutulur: tablodan değiştirirsen burası, buradan değiştirirsen tablo güncellenir.</p>';
   return h;
 }
+function vGunSec(t) { Y.v.gun = t; Y.v.veri = null; ciz(); vardiyaYukle(); window.scrollTo(0, 0); }
 function vardiyaChip(v) {
   var z = simdi();
   if (!v.kuryeId) return v.kaynak === 'Kayıtsız' ? ['Kayıtsız · şef yazdı', 'c-turuncu'] : ['Açık', 'c-turuncu'];
@@ -248,23 +237,24 @@ function vardiyaChip(v) {
   return null;
 }
 var SABLONLAR = [['08:00', '16:00'], ['09:00', '17:00'], ['10:00', '18:00'], ['12:00', '20:00'], ['14:00', '22:00'], ['16:00', '00:00'], ['18:00', '02:00']];
-function vardiyaEkleAc(tarih) {
-  var hb = Y.v.hafta || haftaBasi(tarihStr()), aktif = Y.veri.kuryeler.filter(function (k) { return k.durum === 'Aktif'; });
+function vardiyaEkleAc(tarih, rid) {
+  var hb = tarih || Y.v.gun || isGunu(), aktif = Y.veri.kuryeler.filter(function (k) { return k.durum === 'Aktif'; });
   if (!aktif.length) { bildir('Önce Kuryeler sekmesinden bir kuryeyi onayla.'); return; }
   var gunler = [];
   for (var i = 0; i < 7; i++) gunler.push(gunEkle(hb, i));
+  if (!tarih) tarih = hb;
   modalAc('<h2>Vardiya ekle</h2><form id="fVEkle" novalidate>' +
     '<div class="b-bas" style="margin:14px 0 6px"><label style="margin:0">Kuryeler</label><button type="button" class="metin-btn" data-is="vTumKurye">Tümünü seç</button></div>' +
     '<div class="liste-secenek kurye-sec">' + aktif.map(function (k) {
       return '<label><input type="checkbox" name="vk" value="' + esc(k.id) + '"' + (Y.v.kurye === k.id ? ' checked' : '') + '>' + esc(k.ad) + '<small>' + esc(k.arac) + '</small></label>';
     }).join('') + '</div>' +
-    '<div class="b-bas" style="margin:14px 0 6px"><label style="margin:0">Günler (' + esc(tarihGoster(hb) + ' haftası') + ')</label><button type="button" class="metin-btn" data-is="vTumGun">Tüm hafta</button></div>' +
+    '<div class="b-bas" style="margin:14px 0 6px"><label style="margin:0">Günler</label><button type="button" class="metin-btn" data-is="vTumGun">7 günün hepsi</button></div>' +
     '<div class="secenek">' + gunler.map(function (t, i) {
-      return '<label><input type="checkbox" name="vg" value="' + t + '"' + (t === tarih ? ' checked' : '') + '><span>' + GUN_K[i] + ' ' + (+t.slice(8)) + '</span></label>';
+      return '<label><input type="checkbox" name="vg" value="' + t + '"' + (t === tarih ? ' checked' : '') + '><span>' + GUN_K[haftaGunu(t)] + ' ' + (+t.slice(8)) + '</span></label>';
     }).join('') + '</div>' +
     '<div class="iki"><div><label for="vBas">Başlangıç</label><input id="vBas" type="time" value="10:00" required></div><div><label for="vBit">Bitiş</label><input id="vBit" type="time" value="18:00" required></div></div>' +
     '<div class="saat-sablon">' + SABLONLAR.map(function (s) { return '<button type="button" data-is="vSablon" data-b="' + s[0] + '" data-e="' + s[1] + '">' + s[0] + '–' + s[1] + '</button>'; }).join('') + '</div>' +
-    '<label for="vRestoran">Restoran</label><select id="vRestoran">' + restoranSecenekleri('', 'Kuryenin varsayılan restoranı') + '</select>' +
+    '<label for="vRestoran">Restoran</label><select id="vRestoran">' + restoranSecenekleri(rid || '', 'Kuryenin varsayılan restoranı') + '</select>' +
     '<label for="vNot">Not <span class="soluk" style="font-weight:500">(isteğe bağlı, kurye görür)</span></label><input id="vNot" maxlength="200" placeholder="Örneğin: akşam yoğunluğu">' +
     '<div class="ozet-satir" id="vOzet"></div>' +
     '<button class="btn sari mt" type="submit">' + IK.arti + 'Vardiyaları ekle</button><div id="vHata"></div>' +
@@ -292,7 +282,12 @@ function vOzetGuncelle() {
   if (b && e) { sure = (tarihMs('2026-01-01', e) - tarihMs('2026-01-01', b)) / 60000; if (sure <= 0) sure += 1440; }
   el.textContent = k && g ? k + ' kurye × ' + g + ' gün = ' + (k * g) + ' vardiya · her biri ' + sureF(sure) : 'Kurye ve gün seç.';
 }
-function vardiyaBul(id) { return Y.v.veri ? Y.v.veri.vardiyalar.filter(function (v) { return v.id === id; })[0] : null; }
+function vardiyaBul(id) {
+  var ara = [Y.v.veri ? Y.v.veri.vardiyalar : [], (Y.veri && Y.veri.yakinVardiyalar) || []];
+  if (typeof GUN_ON !== 'undefined') Object.keys(GUN_ON).forEach(function (t) { if (GUN_ON[t].veri) ara.push(GUN_ON[t].veri); });
+  for (var i = 0; i < ara.length; i++) { var v = ara[i].filter(function (x) { return x.id === id; })[0]; if (v) return v; }
+  return null;
+}
 function vardiyaDuzenle(id) {
   var av = vardiyaBul(id); if (av && !av.kuryeId) { vardiyaAtaAc(id); return; }
   var v = vardiyaBul(id); if (!v) return;
@@ -328,7 +323,10 @@ function onaySayfa() {
   if (!b.length) h += '<div class="kart bos-mesaj">' + IK.tikDaire + 'Onay bekleyen mesai yok.</div>';
   else {
     var hepsi = b.every(function (m) { return Y.secili[m.id]; });
-    h += '<div class="tumu-sec"><label><input type="checkbox" data-is="tumunuSec"' + (hepsi ? ' checked' : '') + '>Tümünü seç</label></div>';
+    var tutar = b.reduce(function (x, m) { return x + (+m.toplam || 0); }, 0);
+    h += '<div class="onay-ust"><button class="btn sari" data-is="hepsiniOnayla" data-n="' + b.length + '">' + IK.tik + 'Tümünü onayla (' + b.length + ')</button>' +
+      '<span>' + b.length + ' mesai · ' + tl(tutar) + '</span></div>';
+    h += '<div class="tumu-sec"><label><input type="checkbox" data-is="tumunuSec"' + (hepsi ? ' checked' : '') + '>Tek tek seçmek için: tümünü seç</label></div>';
     h += b.map(onayKartHtml).join('');
     h += '<div id="topluBar"></div>';
   }
@@ -442,7 +440,8 @@ function kuryeSayfa() {
   var d = Y.veri, yk = yeniKayitlar();
   var h = '<div class="b-bas"><h1>Kuryeler</h1><div class="dugmeler"><button class="btn kucuk ikincil" data-is="linkAc">' + IK.whatsapp + 'Uygulama linki</button>' +
     '<button class="btn kucuk sari" data-is="kEkle">' + IK.arti + 'Kurye ekle</button></div></div>';
-  if (yk.length) {
+  h += kuryeAraHtml();
+  if (yk.length && !Y.kf.ara) {
     h += '<div class="liste"><h3>Onay bekleyen kayıtlar<span class="chip c-turuncu">' + yk.length + '</span></h3>' + yk.map(function (k) {
       return '<div class="k-satir">' + avatar(k) + '<div class="govde"><b>' + esc(k.ad) + '</b><div class="alt">' + esc(telGoster(k.tel)) + (k.tel2 ? ' · 2. no ' + esc(telGoster(k.tel2)) : '') + '<br>' + esc(k.arac + (k.plaka ? ' · ' + k.plaka : '')) + ' · kayıt ' + esc(tarihGoster(k.kayit.slice(0, 10))) +
         (k.adres ? '<br>' + IK.ev.replace('<svg', '<svg width="13" height="13" style="vertical-align:-2px"') + ' ' + esc(k.adres) : '') + '</div>' +
@@ -541,15 +540,16 @@ function raporMesailer() {
   return Y.veri.mesailer.filter(function (m) { return m.tarih >= Y.bas && m.tarih <= Y.bit && m.durum !== 'Mesaide'; });
 }
 function raporSayfa() {
-  var d = Y.veri, t = d.toplam, ms = raporMesailer(), gr = Y.raporGorunum || 'kazanc', dsp = gr === 'disiplin', prf = gr === 'performans', pjg = gr === 'puantaj', hko = gr === 'hkonay';
-  var h = '<div class="b-bas"><h1>' + (dsp ? 'Disiplin raporu' : prf ? 'Performans puanları' : pjg ? 'Puantaj ve hakediş' : hko ? 'Kurye hakediş onayı' : 'Raporlar ve ödemeler') + '</h1>' +
+  var d = Y.veri, t = d.toplam, ms = raporMesailer(), gr = Y.raporGorunum || 'hkonay', dsp = gr === 'disiplin', prf = gr === 'performans', pjg = gr === 'puantaj', hko = gr === 'hkonay';
+  var h = '<div class="b-bas"><h1>' + (dsp ? 'Disiplin raporu' : prf ? 'Performans puanları' : pjg ? 'Puantaj ve hakediş' : hko ? 'Hakediş ve ödemeler' : 'Raporlar ve ödemeler') + '</h1>' +
     (prf || hko ? '' : '<div class="dugmeler"><button class="btn kucuk ikincil" data-is="' + (dsp ? 'dspCsv' : pjg ? 'pjCsv' : 'csv') + '">' + IK.indir + 'Excel (CSV)</button></div>') + '</div>';
-  h += '<div class="sekme" style="max-width:620px"><button data-is="raporGorunum" data-g="kazanc" class="' + (gr === 'kazanc' ? 'aktif' : '') + '">Kazanç</button>' +
+  h += '<div class="sekme" style="max-width:620px">' +
+    '<button data-is="raporGorunum" data-g="hkonay" class="' + (hko ? 'aktif' : '') + '">Hakediş' + (d.hakedisItiraz ? ' <span class="rz">' + d.hakedisItiraz + '</span>' : '') + '</button>' +
+    '<button data-is="raporGorunum" data-g="kazanc" class="' + (gr === 'kazanc' ? 'aktif' : '') + '">Kazanç</button>' +
     '<button data-is="raporGorunum" data-g="puantaj" class="' + (pjg ? 'aktif' : '') + '">Puantaj</button>' +
-    (typeof hakedisOnaySayfa === 'function' ? '<button data-is="raporGorunum" data-g="hkonay" class="' + (hko ? 'aktif' : '') + '">Onay' + (d.hakedisItiraz ? ' <span class="rz">' + d.hakedisItiraz + '</span>' : '') + '</button>' : '') +
     '<button data-is="raporGorunum" data-g="performans" class="' + (prf ? 'aktif' : '') + '">Performans</button>' +
     '<button data-is="raporGorunum" data-g="disiplin" class="' + (dsp ? 'aktif' : '') + '">Disiplin' + ((d.olaylar || []).some(function (o) { return o.durum === 'Eksi' && o.tarih === tarihStr(simdi()); }) ? ' <span class="rz">!</span>' : '') + '</button></div>';
-  if (hko) return h + hakedisOnaySayfa();
+  if (hko) return h + hakedisRestoranSayfa();
   if (!dsp && !prf && typeof hakedisKartHtml === 'function') h += hakedisKartHtml();
   h += '<div class="filtre kaydir">' + ARALIKLAR.map(function (x) {
     return '<button class="on' + (Y.aralik === x[0] ? ' aktif' : '') + '" data-is="aralik" data-a="' + x[0] + '">' + x[1] + '</button>';
@@ -619,7 +619,7 @@ function csvIndir() {
 var EX = { satirlar: null, dosya: '', bicim: '' };
 var XLSX_YOL = '../ortak/xlsx.core.min.js';
 function excelAc() {
-  var hb = Y.v.hafta || haftaBasi(tarihStr());
+  var hb = haftaBasi(Y.v.gun || isGunu());
   EX.satirlar = null;
   modalAc('<h2>Excel\'den vardiya aktar</h2><p class="soluk">Dosyan şu iki biçimden biri olabilir. Kurye adı ya da telefonu eşleşir; aynı kurye, gün ve saatteki vardiya tekrar eklenmez.</p>' +
     '<div class="bicimler"><div class="bicim"><b>1. Liste</b><span>Her satır bir vardiya:</span><code>Kurye | Tarih | Başlangıç | Bitiş | Restoran | Not</code></div>' +
@@ -720,7 +720,7 @@ function kuryeEsle(ad, tel) {
   return bul(aktif, true) || bul(diger, false);
 }
 function excelCoz(aoa) {
-  var hb = Y.v.hafta || haftaBasi(tarihStr());
+  var hb = haftaBasi(Y.v.gun || isGunu());
   for (var r = 0; r < Math.min(12, aoa.length); r++) {
     var bas = aoa[r].map(exSade);
     var bul = function (re) { for (var j = 0; j < bas.length; j++) if (re.test(bas[j])) return j; return -1; };
@@ -891,14 +891,14 @@ function excelAktar(btn) {
   }).then(function (r) {
     modalKapat();
     var ilk = iyi.map(function (o) { return o.tarih; }).sort()[0];
-    Y.v.hafta = haftaBasi(ilk); Y.v.veri = null;
+    Y.v.gun = ilk; Y.v.veri = null;
     bildir(r.eklenen + ' vardiya aktarıldı' + (r.silinen ? ', ' + r.silinen + ' eski vardiya kaldırıldı' : '') + (r.atlanan ? ', ' + r.atlanan + ' tanesi zaten vardı' : '') + (r.hatali.length ? ', ' + r.hatali.length + ' hatalı' : '') + '.', null, null, 5000);
     if (Y.sekme !== 'vardiya') Y.sekme = 'vardiya';
     ciz(); vardiyaYukle(); yukle(true);
   }).catch(function (er) { b(); if (!hataIsle(er, false)) hataGoster(document.getElementById('exHata'), er); });
 }
 function sablonIndir() {
-  var hb = gunEkle(Y.v.hafta || haftaBasi(tarihStr()), 7);
+  var hb = gunEkle(haftaBasi(Y.v.gun || isGunu()), 7);
   var ks = Y.veri.kuryeler.filter(function (k) { return k.durum === 'Aktif'; }).slice(0, 8);
   if (!ks.length) ks = [{ ad: 'Ahmet Yılmaz', tel: '05551112233' }];
   var rs = Y.veri.restoranlar || [];
@@ -1219,6 +1219,7 @@ function ayarSayfa() {
     '<p class="not-kucuk">Arama, Türkçe konuşan bir sesli asistanla yapılır: kuryeye vardiya saatini söyler, "geliyor musun?" diye sorar ve cevabı buraya işler ("Geliyorum", "Vardım" ya da "Gelemiyorum"). Gelemeyeceğini söyleyen kurye Bugün sekmesinde kırmızı görünür.</p>' +
     '<div class="ayrac"></div><h2>Firma</h2><label for="aFirma">Firma adı</label><input id="aFirma" maxlength="60" value="' + esc(a.firma) + '">' +
     '<label for="aDestek">Destek telefonu <span class="soluk" style="font-weight:500">(kurye uygulamasında görünür)</span></label><input id="aDestek" type="tel" inputmode="tel" value="' + esc(telGoster(a.destek)) + '" placeholder="05XX XXX XX XX">' +
+    '<label for="aOdeme">İşletmelerin ödeme bilgisi <span class="soluk" style="font-weight:500">(işletme ekstresinde görünür: IBAN, alıcı adı…)</span></label><textarea id="aOdeme" rows="3" maxlength="300" placeholder="TR00 0000 0000 0000 0000 0000 00 – Alıcı adı">' + esc(a.odemeBilgi || '') + '</textarea>' +
     '<div class="ayrac"></div><h2>Yönetici şifresi</h2><label for="aSifre">Yeni şifre <span class="soluk" style="font-weight:500">(değiştirmeyeceksen boş bırak)</span></label><input id="aSifre" type="password" autocomplete="new-password">' +
     '<button class="btn mt" type="submit">Kaydet</button><div id="aHata"></div></form></div></div><div>';
   h += '<div class="kart"><div class="kart-bas"><h2>Arama bağlantısı</h2>' + (a.aramaHazir ? '<span class="chip c-onay">Bağlı</span>' : '<span class="chip c-pasif">Bağlı değil</span>') + '</div>' +
@@ -1248,7 +1249,7 @@ function ayarSayfa() {
         arama: (document.querySelector('input[name=aArama]:checked') || {}).value, aramaBekle: val('aBekle'),
         uzakMesafe: val('aUzakM'), uzakDk: val('aUzakDk'), cevapDk: val('aCevapDk'), erkenTol: val('aErkenTol'), gunSaat: val('aGunSaat'), izinGun: val('aIzinGun'), izinSaat: val('aIzinSaat'), izinSure: val('aIzinSure'), otoKapatDk: val('aOtoDk'), otoKapatSaat: val('aOtoSaat'),
         pDevam: val('aPDevam'), pDakik: val('aPDakik'), pDisiplin: val('aPDisiplin'), pIletisim: val('aPIletisim'), pVerim: val('aPVerim'),
-        firma: val('aFirma'), destek: val('aDestek'), sifre: document.getElementById('aSifre').value })
+        firma: val('aFirma'), destek: val('aDestek'), odemeBilgi: (document.getElementById('aOdeme') || {}).value || '', sifre: document.getElementById('aSifre').value })
         .then(function () { bildir('Ayarlar kaydedildi.'); if (Y.perf) Y.perf.anahtar = ''; yukle(true); })
         .catch(function (er) { b(); if (!hataIsle(er, false)) hataGoster(document.getElementById('aHata'), er); });
     });
@@ -1284,12 +1285,9 @@ eylemleriBagla({
   },
   ozelUygula: function () { aralikAyarla('ozel', val('rBas'), val('rBit')); ciz(); yukle(true); },
   // vardiyalar
-  vHafta: function (el) {
-    var n = +el.getAttribute('data-n');
-    Y.v.hafta = n ? gunEkle(Y.v.hafta, n) : haftaBasi(tarihStr());
-    Y.v.veri = null; ciz(); vardiyaYukle();
-  },
-  vEkleAc: function (el) { vardiyaEkleAc(el.getAttribute('data-t')); },
+  vGun: function (el) { vGunSec(gunKaydir(Y.v.gun, el)); },
+  vEkleAc: function (el) { vardiyaEkleAc(el.getAttribute('data-t'), el.getAttribute('data-r')); },
+  kgAcGun: function () { if (Y.v.veri) kadroGonderAc(Y.v.gun, Y.v.veri.vardiyalar); },
   vSablon: function (el) { document.getElementById('vBas').value = el.getAttribute('data-b'); document.getElementById('vBit').value = el.getAttribute('data-e'); vOzetGuncelle(); },
   vTumKurye: function () { var l = document.querySelectorAll('input[name=vk]'), hepsi = Array.prototype.every.call(l, function (x) { return x.checked; }); l.forEach(function (x) { x.checked = !hepsi; }); vOzetGuncelle(); },
   vTumGun: function () { var l = document.querySelectorAll('input[name=vg]'), hepsi = Array.prototype.every.call(l, function (x) { return x.checked; }); l.forEach(function (x) { x.checked = !hepsi; }); vOzetGuncelle(); },
@@ -1316,6 +1314,18 @@ eylemleriBagla({
   // onaylar
   sec: function (el) { var id = el.getAttribute('data-id'); if (el.checked) Y.secili[id] = 1; else delete Y.secili[id]; el.closest('.okart').classList.toggle('secili', el.checked); topluBar(); },
   tumunuSec: function (el) { bekleyenler().forEach(function (m) { if (el.checked) Y.secili[m.id] = 1; else delete Y.secili[m.id]; }); ciz(); },
+  hepsiniOnayla: function (el) {
+    var ids = bekleyenler().map(function (m) { return m.id; });
+    if (!ids.length) return;
+    if (el.getAttribute('data-onay') !== '1') {
+      el.setAttribute('data-onay', '1'); el.innerHTML = IK.tik + ids.length + ' mesai onaylansın mı? Tekrar dokun';
+      setTimeout(function () { if (document.body.contains(el) && el.getAttribute('data-onay') === '1') { el.removeAttribute('data-onay'); el.innerHTML = IK.tik + 'Tümünü onayla (' + ids.length + ')'; } }, 5000);
+      return;
+    }
+    var b = mesgul(el, 'Onaylanıyor…');
+    api('topluOnayla', token(), ids).then(function (n) { Y.secili = {}; bildir(n + ' mesai onaylandı.'); hepsiniYenile(); })
+      .catch(function (er) { b(); if (!hataIsle(er, false)) bildir(hataMetni(er)); });
+  },
   topluOnay: function (el) {
     var ids = Object.keys(Y.secili), b = mesgul(el, 'Onaylanıyor…');
     api('topluOnayla', token(), ids).then(function (n) { Y.secili = {}; bildir(n + ' mesai onaylandı.'); hepsiniYenile(); })

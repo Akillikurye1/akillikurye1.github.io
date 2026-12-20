@@ -229,7 +229,7 @@ function hakedisOnayYukle(zorla) {
   api('hakedisListe', token(), bas, bit).then(function (r) {
     if (o.yukleniyor !== an) return;
     o.veri = r; o.anahtar = an; o.yukleniyor = '';
-    if (Y.sekme === 'rapor' && Y.raporGorunum === 'hkonay' && !modalAcik()) ciz();
+    if (Y.sekme === 'rapor' && (Y.raporGorunum || 'hkonay') === 'hkonay' && !modalAcik()) ciz();
   }).catch(function (e) { o.yukleniyor = ''; o.hata = hataMetni(e); if (!hataIsle(e) && Y.sekme === 'rapor') ciz(); });
 }
 function hoGonderilebilir(x) { return !x.bekleyen && !x.acik && (!x.kayit || (x.degisti && x.kayit.durum !== 'İtiraz etti')); }
@@ -284,4 +284,199 @@ eylemleriBagla({
   hoHafta: function (el) { var o = hoDurum(); o.hafta = gunEkle(o.hafta, +el.getAttribute('data-n')); o.veri = null; ciz(); },
   hoGonder: function (el) { hoGonder(el.getAttribute('data-ids').split(','), '', el); },
   hoTekrar: function (el) { var k = el.getAttribute('data-k'), n = document.getElementById('hoNot_' + k); hoGonder([k], n ? n.value : '', el); }
+});
+
+/* ================================================================= */
+/* Restoran restoran hakediş: kuryeler, işletme ekstresi, ödemeler     */
+/* ================================================================= */
+function hrD() { var o = hoDurum(); if (!o.r) o.r = { liste: null, la: '', detay: null, da: '', yuk: {}, hata: '' }; return o; }
+function hrYukle(an, cagri, yaz) {
+  var o = hrD();
+  if (o.r.yuk[an]) return;
+  o.r.yuk[an] = 1; o.r.hata = '';
+  cagri().then(function (r) { delete o.r.yuk[an]; yaz(r); if (Y.sekme === 'rapor' && (Y.raporGorunum || 'hkonay') === 'hkonay' && !modalAcik()) ciz(); })
+    .catch(function (e) { delete o.r.yuk[an]; o.r.hata = hataMetni(e); if (!hataIsle(e) && Y.sekme === 'rapor' && !modalAcik()) ciz(); });
+}
+function hrYenile() { var o = hrD(); o.r.la = ''; o.r.da = ''; ciz(); }
+function hrHaftaHtml(bas) {
+  var bit = gunEkle(bas, 6), bugun = tarihStr();
+  function kisa(t) { return t.slice(8) + '.' + t.slice(5, 7); }
+  return '<div class="hk-hafta"><button class="ikon-btn" data-is="hoHafta" data-n="-7" aria-label="Önceki hafta">' + IK.geri + '</button><div><b>' + kisa(bas) + ' – ' + kisa(bit) + '</b><span>' +
+    (bas === gunEkle(haftaBasi(bugun), -7) ? 'Geçen hafta' : bas === haftaBasi(bugun) ? 'Bu hafta' : 'Hafta') + '</span></div>' +
+    '<button class="ikon-btn" data-is="hoHafta" data-n="7" aria-label="Sonraki hafta"' + (bas >= haftaBasi(bugun) ? ' disabled' : '') + '>' + IK.ok + '</button></div>';
+}
+function tahsilChip(th, is) {
+  if (is && is.ucretYok) return '<span class="chip c-turuncu">İşletme ücreti yazılmadı</span>';
+  if (th && th.durum === 'Alındı') return '<span class="chip c-onay">Ödeme alındı</span>';
+  return '<span class="chip c-bekliyor">Ödeme alınmadı' + (th && th.gonderim ? ' · ekstre gönderildi' : '') + '</span>';
+}
+/** Restoran hakediş sekmesi: liste ya da seçili restoranın ayrıntısı */
+function hakedisRestoranSayfa() {
+  var o = hrD();
+  if (o.eski) return '<button class="metin-btn hr-geri" data-is="hrEski" data-v="0">' + IK.geri + 'Restoranlara dön</button>' + hakedisOnaySayfa();
+  return o.rid ? hrDetaySayfa(o.rid) : hrListeSayfa();
+}
+function hrListeSayfa() {
+  var o = hrD(), bas = o.hafta, bit = gunEkle(bas, 6);
+  if (o.r.la !== bas) hrYukle('l' + bas, function () { return api('hakedisRestoranlar', token(), bas, bit); }, function (r) { o.r.liste = r; o.r.la = bas; });
+  var h = '<p class="soluk">Restorana dokun: o hafta orada çalışan kuryeler, saatleri ve paketleri. Kuryelerin onayına tek dokunuşla gönder, işletmeye ekstreyi link ya da görsel olarak yolla.</p>' + hrHaftaHtml(bas);
+  if (o.r.hata && o.r.la !== bas) return h + '<div class="hata-mesaj">' + esc(o.r.hata) + '</div>';
+  if (!o.r.liste || o.r.la !== bas) return h + '<div class="yukleniyor"><span class="donuyor"></span></div>';
+  var v = o.r.liste, t = v.toplam;
+  h += '<div class="istat genis">' +
+    '<div class="kutu sari"><div class="e">Kuryelere</div><div class="d">' + tl(t.kuryeTutar) + '</div><div class="a">' + v.restoranlar.length + ' restoran</div></div>' +
+    '<div class="kutu vurgu"><div class="e">İşletmelerden (KDV dahil)</div><div class="d">' + tl(t.dahil) + '</div><div class="a">KDV hariç ' + tl(t.haric) + '</div></div>' +
+    '<div class="kutu"><div class="e">Alınan</div><div class="d">' + tl(t.alinan) + '</div><div class="a">kalan ' + tl(Math.max(0, t.dahil - t.alinan)) + '</div></div></div>';
+  if (!v.restoranlar.length) h += '<div class="kart bos-mesaj">' + IK.restoran + 'Bu hafta restoranlarda mesai yok.</div>';
+  h += v.restoranlar.map(function (r) {
+    var n = r.kurye, on = r.onay, chips = [];
+    if (on.itiraz) chips.push('<span class="chip c-red">' + on.itiraz + ' itiraz</span>');
+    if (on.onay) chips.push('<span class="chip c-onay">' + on.onay + '/' + n + ' onayladı</span>');
+    if (on.bekliyor) chips.push('<span class="chip c-bekliyor">' + on.bekliyor + ' kuryenin onayında</span>');
+    if (r.gonderilmedi) chips.push('<span class="chip c-pasif">' + r.gonderilmedi + ' gönderilmedi</span>');
+    if (r.bekleyen || r.acik) chips.push('<span class="chip c-turuncu">' + (r.bekleyen + r.acik) + ' mesai onayı eksik</span>');
+    chips.push(r.odenmedi > 0 ? '<span class="chip c-bekliyor">' + tl(r.odenmedi) + ' kuryelere ödenecek</span>' : r.odendi > 0 ? '<span class="chip c-onay">Kuryelere ödendi</span>' : '');
+    return '<button class="hr-kart" data-is="hrAc" data-r="' + esc(r.id) + '"><div class="hr-bas"><b>' + esc(r.ad) + '</b>' + tahsilChip(r.tahsilat, r.isletme) + '</div>' +
+      '<div class="hr-rakam"><div><span>Kurye</span><b>' + n + '</b></div><div><span>Çalışma</span><b>' + saatF(r.sure) + '</b></div><div><span>Paket</span><b>' + sayiF(r.paket + r.cift) + '</b></div>' +
+      '<div><span>İşletmeden</span><b>' + (r.isletme.ucretYok ? '–' : tl(r.isletme.dahil)) + '</b></div></div><div class="chipler">' + chips.join('') + '</div></button>';
+  }).join('');
+  h += '<button class="metin-btn" data-is="hrEski" data-v="1" style="margin-top:6px">Kurye bazında (tüm işletmeler birlikte) eski görünüm</button>';
+  return h;
+}
+function hrDetaySayfa(rid) {
+  var o = hrD(), bas = o.hafta, bit = gunEkle(bas, 6), r0 = restoran(rid) || {}, bugun = tarihStr();
+  var an = rid + '|' + bas + '|' + (r0.isSaatlik || '') + '|' + (r0.isPaket || '') + '|' + (r0.kdv || ''); // ücret değişince yeniden hesapla
+  if (o.r.da !== an) hrYukle('d' + an, function () { return api('hakedisListe', token(), bas, bit, rid); }, function (r) { o.r.detay = r; o.r.da = an; });
+  var h = '<button class="metin-btn hr-geri" data-is="hrAc" data-r="">' + IK.geri + 'Tüm restoranlar</button><h2 class="hr-baslik">' + esc(r0.ad || 'Restoran') + '</h2>' + hrHaftaHtml(bas);
+  if (o.r.hata && o.r.da !== an) return h + '<div class="hata-mesaj">' + esc(o.r.hata) + '</div>';
+  if (!o.r.detay || o.r.da !== an) return h + '<div class="yukleniyor"><span class="donuyor"></span></div>';
+  var v = o.r.detay, z = v.ozet, l = v.satirlar.slice(), is = v.isletme || {}, th = v.tahsilat;
+  var gon = l.filter(hoGonderilebilir), odenecek = l.reduce(function (a, x) { return a + x.odenmedi; }, 0), odenen = l.reduce(function (a, x) { return a + x.odendi; }, 0);
+  // Kuryeler
+  h += '<h3 class="hr-alt">Kuryeler <span>' + l.length + '</span></h3>';
+  if (!l.length) h += '<div class="kart bos-mesaj">' + IK.cuzdan + 'Bu hafta bu restoranda mesai yok.</div>';
+  else {
+    h += '<div class="hk-ozet"><span class="chip c-onay">' + z.onay + ' onayladı</span><span class="chip c-bekliyor">' + z.bekliyor + ' kuryenin onayında</span>' +
+      (z.itiraz ? '<span class="chip c-red">' + z.itiraz + ' itiraz</span>' : '') + '<span class="chip c-pasif">' + z.gonderilmedi + ' gönderilmedi</span>' +
+      (z.eksik ? '<span class="chip c-turuncu">' + z.eksik + ' kuryenin mesai onayı eksik</span>' : '') + '</div>';
+    if (bit >= bugun) h += '<div class="oneri" style="margin:0 0 12px">Bu hafta henüz bitmedi. Hafta bitince göndermen daha doğru olur.</div>';
+    h += '<div class="hr-dugmeler">' + (gon.length ? '<button class="btn sari" data-is="hrGonder" data-ids="' + esc(gon.map(function (x) { return x.kuryeId; }).join(',')) + '">' + IK.onay + 'Kuryelerin onayına gönder (' + gon.length + ')</button>' : '<span class="hr-not">' + (z.gonderilmedi ? 'Önce mesai onaylarını tamamla.' : 'Hepsi kuryelere gönderildi.') + '</span>') +
+      (odenecek > 0 ? '<button class="btn yesil" data-is="hrOdendi" data-t="' + odenecek + '">' + IK.cuzdan + 'Hepsi ödendi (' + tl(odenecek) + ')</button>' :
+        odenen > 0 ? '<span class="hr-not yesil">' + IK.tik + 'Kuryelere ödendi · <button class="metin-btn" data-is="hrOdemeGeri">geri al</button></span>' : '') + '</div>';
+    var sira = function (x) { return x.kayit && x.kayit.durum === 'İtiraz etti' ? 0 : x.degisti ? 1 : (x.bekleyen || x.acik) ? 2 : !x.kayit ? 3 : x.kayit.durum === 'Onay bekliyor' ? 4 : 5; };
+    l.sort(function (a, b) { return sira(a) - sira(b) || a.ad.localeCompare(b.ad, 'tr'); });
+    h += '<div class="liste">' + l.map(function (x) {
+      var k = x.kayit, chip = !k ? '<span class="chip c-pasif">Gönderilmedi</span>' : k.durum === 'Onayladı' ? '<span class="chip c-onay">Onayladı</span>' :
+        k.durum === 'İtiraz etti' ? '<span class="chip c-red">İtiraz etti</span>' : '<span class="chip c-bekliyor">Kuryenin onayında</span>';
+      var r = '<div class="k-satir hk-y">' + avatar({ id: x.kuryeId, ad: x.ad }) + '<div class="govde"><div class="hr-k1"><b>' + esc(x.ad) + '</b><b>' + tl(x.net) + '</b></div>' +
+        '<div class="alt">' + x.gunSayisi + ' gün · ' + saatF(x.sure) + ' · ' + sayiF(x.paket + x.cift) + ' paket' + (x.kesinti ? ' · ' + tl(x.kesinti) + ' kesinti' : '') + '</div><div class="chipler">' + chip +
+        (x.odenmedi > 0 ? '<span class="chip c-bekliyor">Ödenmedi</span>' : x.odendi > 0 ? '<span class="chip c-onay">Ödendi</span>' : '') +
+        (x.bekleyen ? '<span class="chip c-turuncu">' + x.bekleyen + ' mesai onay bekliyor</span>' : '') + (x.acik ? '<span class="chip c-turuncu">' + x.acik + ' mesai açık</span>' : '') +
+        (x.degisti ? '<span class="chip c-turuncu">Gönderdikten sonra değişti (' + tl(k.net) + ' → ' + tl(x.net) + ')</span>' : '') + '</div>';
+      if (k && k.durum === 'İtiraz etti') r += '<div class="hk-itiraz"><b>Kuryenin itirazı:</b> ' + esc(k.neden) + '</div>' +
+        '<div class="hk-cevap"><input id="hoNot_' + esc(x.kuryeId) + '" maxlength="300" placeholder="Kuryeye not (isteğe bağlı)">' +
+        '<button class="btn kucuk sari" data-is="hrTekrar" data-k="' + esc(x.kuryeId) + '"' + (x.bekleyen || x.acik ? ' disabled' : '') + '>Düzelttim, tekrar gönder</button></div>';
+      else if (x.bekleyen || x.acik) r += '<button class="metin-btn" data-is="sekme" data-s="onay" style="font-size:13px">Mesai onaylarına git</button>';
+      else if (k && x.degisti) r += '<button class="btn kucuk ikincil mt8" data-is="hrTekrar" data-k="' + esc(x.kuryeId) + '">Güncelini gönder</button>';
+      return r + '</div></div>';
+    }).join('') + '</div>';
+  }
+  // İşletme
+  h += '<h3 class="hr-alt">İşletmeden alınacak</h3>';
+  if (is.ucretYok) {
+    h += '<div class="kart hr-isletme"><p class="soluk" style="margin:0 0 12px">Bu restoranın işletme ücreti yazılmamış. Saatlik ve paket başı ücreti (KDV hariç) yaz, ekstre hesaplansın.</p>' +
+      '<button class="btn sari" data-is="rDuzenle" data-id="' + esc(rid) + '">' + IK.kalem + 'İşletme ücretini yaz</button></div>';
+    return h;
+  }
+  h += '<div class="kart hr-isletme"><dl class="hr-tutar">' +
+    '<dt>Çalışma<small>' + saatF(is.sure) + ' × ' + tl(is.saatlik) + '</small></dt><dd>' + tl(is.saatTutar) + '</dd>' +
+    '<dt>Paket<small>' + sayiF(is.paket + is.cift) + ' × ' + tl(is.paketUcret) + (is.cift ? ' (' + is.cift + ' çift dahil)' : '') + '</small></dt><dd>' + tl(is.paketTutar) + '</dd>' +
+    '<dt class="cizgi">KDV hariç</dt><dd class="cizgi">' + tl(is.haric) + '</dd>' +
+    '<dt>KDV (%' + is.kdvOran + ')</dt><dd>' + tl(is.kdv) + '</dd>' +
+    '<dt class="buyuk">KDV dahil</dt><dd class="buyuk">' + tl(is.dahil) + '</dd></dl>' +
+    (is.bekleyen ? '<p class="oneri" style="margin:10px 0 0">' + is.bekleyen + ' mesai henüz onaylanmadı; onaylanınca tutar değişebilir.</p>' : '') +
+    '<div class="hr-tahsil">' + tahsilChip(th, is) + (th && th.alinma ? '<span class="soluk">' + esc(th.alinma) + '</span>' : th && th.gonderim ? '<span class="soluk">Gönderildi ' + esc(th.gonderim) + '</span>' : '') + '</div>' +
+    '<div class="hr-dugmeler">' +
+    '<button class="btn ikincil" data-is="hrLink" data-r="' + esc(rid) + '">' + IK.whatsapp + 'Ekstre linkini gönder</button>' +
+    '<button class="btn ikincil" data-is="hrGorsel" data-r="' + esc(rid) + '">' + IK.indir + 'Ödeme görseli</button>' +
+    (th && th.durum === 'Alındı' ? '<button class="btn ikincil" data-is="hrTahsil" data-d="Alınmadı">Alınmadı olarak işaretle</button>'
+      : '<button class="btn yesil" data-is="hrTahsil" data-d="Alındı">' + IK.tik + 'Ödeme alındı</button>') + '</div></div>';
+  return h;
+}
+function isletmeUrl(an, bas) { return location.href.replace(/[#?].*$/, '').replace(/yonetim\/.*$/, 'isletme/') + '?k=' + an + (bas ? '&h=' + bas : ''); }
+function hrIsletmeMetni(v, url) {
+  var is = v.isletme, o = hrD();
+  return 'Merhaba, ' + (v.restoran ? v.restoran.ad : '') + ' için ' + tarihGoster2(o.hafta) + ' – ' + tarihGoster2(gunEkle(o.hafta, 6)) + ' haftası kurye hizmeti:\n' +
+    saatF(is.sure) + ' çalışma, ' + (is.paket + is.cift) + ' paket\nKDV hariç: ' + tl(is.haric) + '\nKDV (%' + is.kdvOran + '): ' + tl(is.kdv) + '\n*KDV dahil: ' + tl(is.dahil) + '*' +
+    (url ? '\n\nKurye, gün ve saat ayrıntısı: ' + url : '') + (Y.veri.ayar.odemeBilgi ? '\n\nÖdeme: ' + Y.veri.ayar.odemeBilgi : '');
+}
+eylemleriBagla({
+  hrAc: function (el) { var o = hrD(); o.rid = el.getAttribute('data-r') || ''; o.r.da = ''; ciz(); window.scrollTo(0, 0); },
+  hrEski: function (el) { var o = hrD(); o.eski = el.getAttribute('data-v') === '1'; ciz(); window.scrollTo(0, 0); },
+  hrGonder: function (el) {
+    var o = hrD(), bas = o.hafta, bit = gunEkle(bas, 6), ids = el.getAttribute('data-ids').split(','), b = mesgul(el, 'Gönderiliyor');
+    api('hakedisGonder', token(), bas, bit, ids, '', o.rid).then(function (r) {
+      bildir(r.gonderilen ? r.gonderilen + ' kuryenin hakedişi uygulamasına gönderildi; kuryeler onaylayacak.' : 'Gönderilecek yeni hakediş yok.', null, null, 5000);
+      hrYenile(); yukle(true);
+    }).catch(function (e) { b(); if (!hataIsle(e)) bildir(hataMetni(e)); });
+  },
+  hrTekrar: function (el) {
+    var o = hrD(), k = el.getAttribute('data-k'), n = document.getElementById('hoNot_' + k), b = mesgul(el, 'Gönderiliyor');
+    api('hakedisGonder', token(), o.hafta, gunEkle(o.hafta, 6), [k], n ? n.value : '', o.rid).then(function (r) { bildir(r.gonderilen ? 'Kuryeye tekrar gönderildi.' : 'Gönderilmedi.'); hrYenile(); yukle(true); })
+      .catch(function (e) { b(); if (!hataIsle(e)) bildir(hataMetni(e)); });
+  },
+  hrOdendi: function (el) {
+    if (el.getAttribute('data-onay') !== '1') {
+      el.setAttribute('data-onay', '1'); var eski = el.innerHTML; el.innerHTML = IK.cuzdan + 'Hepsi ödendi olarak işaretlensin mi? Tekrar dokun';
+      setTimeout(function () { if (document.body.contains(el) && el.getAttribute('data-onay') === '1') { el.removeAttribute('data-onay'); el.innerHTML = eski; } }, 5000);
+      return;
+    }
+    var o = hrD(), b = mesgul(el, 'İşaretleniyor');
+    api('odemeHepsi', token(), o.hafta, gunEkle(o.hafta, 6), o.rid, true).then(function (r) {
+      bildir(r.isaretlenen + ' mesai ödendi olarak işaretlendi (' + tl(r.tutar) + ').' + (r.bekleyen ? ' ' + r.bekleyen + ' mesai onay beklediği için işaretlenmedi.' : ''), null, null, 5000);
+      hrYenile(); yukle(true);
+    }).catch(function (e) { b(); if (!hataIsle(e)) bildir(hataMetni(e)); });
+  },
+  hrOdemeGeri: function (el) {
+    var o = hrD(), b = mesgul(el, '…');
+    api('odemeHepsi', token(), o.hafta, gunEkle(o.hafta, 6), o.rid, false).then(function (r) { bildir(r.isaretlenen + ' mesainin ödemesi geri alındı.'); hrYenile(); yukle(true); })
+      .catch(function (e) { b(); if (!hataIsle(e)) bildir(hataMetni(e)); });
+  },
+  hrTahsil: function (el) {
+    var o = hrD(), d = el.getAttribute('data-d'), b = mesgul(el, 'Kaydediliyor');
+    api('tahsilatYaz', token(), o.rid, o.hafta, d).then(function () { bildir(d === 'Alındı' ? 'Ödeme alındı olarak işaretlendi.' : 'Ödeme alınmadı olarak işaretlendi.'); hrYenile(); })
+      .catch(function (e) { b(); if (!hataIsle(e)) bildir(hataMetni(e)); });
+  },
+  hrLink: function (el) {
+    var o = hrD(), v = o.r.detay, rid = el.getAttribute('data-r'), r = restoran(rid) || {};
+    modalAc('<h2>Ekstreyi işletmeye gönder</h2><p class="soluk">İşletme bu linkten haftanın kurye, gün, saat ve paket dökümünü ve KDV hariç / dahil tutarı görür, görsel olarak indirebilir. Giriş gerektirmez.</p><div id="hrL"><span class="donuyor"></span></div>');
+    api('isletmeLinki', token(), rid, false).then(function (an) {
+      var u = isletmeUrl(an, o.hafta), m = hrIsletmeMetni(v, u), kutu = document.getElementById('hrL'); if (!kutu) return;
+      kutu.innerHTML = '<pre class="mesaj-kutu">' + esc(m) + '</pre>' +
+        '<a class="btn yesil" target="_blank" rel="noopener" data-is="hrGonderildi" href="' + esc(wa(r.yetkiliTel || '', m)) + '">' + IK.whatsapp + (r.yetkiliTel ? 'Yetkiliye WhatsApp\'tan gönder' : 'WhatsApp\'tan gönder') + '</a>' +
+        (r.yetkiliTel ? '<a class="btn ikincil mt8" target="_blank" rel="noopener" data-is="hrGonderildi" href="' + esc('https://wa.me/?text=' + encodeURIComponent(m)) + '">' + IK.whatsapp + 'Gruba / başka kişiye gönder</a>' : '') +
+        '<div class="link-kutu mt8"><input readonly value="' + esc(u) + '" onclick="this.select()"><a class="ikon-btn" href="' + esc(u) + '" target="_blank" rel="noopener" aria-label="Linki aç">' + IK.ok + '</a></div>' +
+        '<button class="metin-btn mt8" data-is="hrLinkYenile" data-r="' + esc(rid) + '">Linki yenile (eski link çalışmaz)</button>';
+    }).catch(function (e) { var k = document.getElementById('hrL'); if (k) hataGoster(k, e); });
+  },
+  hrLinkYenile: function (el) {
+    if (el.getAttribute('data-onay') !== '1') { el.setAttribute('data-onay', '1'); el.textContent = 'Eski link kapanacak. Emin misin? Tekrar dokun'; return; }
+    var b = mesgul(el, 'Yenileniyor');
+    api('isletmeLinki', token(), el.getAttribute('data-r'), true).then(function () { modalKapat(); bildir('Yeni link oluşturuldu. Tekrar "Ekstre linkini gönder"e dokun.'); })
+      .catch(function (e) { b(); if (!hataIsle(e)) bildir(hataMetni(e)); });
+  },
+  hrGonderildi: function () { var o = hrD(); api('tahsilatYaz', token(), o.rid, o.hafta, '', true).then(function () { o.r.da = ''; }).catch(function () {}); },
+  hrGorsel: function (el) {
+    var o = hrD(), rid = el.getAttribute('data-r'), v = o.r.detay, b = mesgul(el, 'Hazırlanıyor');
+    api('isletmeLinki', token(), rid, false).then(function (an) {
+      return api('isletmeEkstre', an, o.hafta).then(function (d) { return { d: d, an: an }; });
+    }).then(function (x) {
+      var m = hrIsletmeMetni(v, isletmeUrl(x.an, o.hafta));
+      return ekstrePaylas(x.d, m).then(function (s) {
+        b();
+        if (s === 'paylasildi') { api('tahsilatYaz', token(), rid, o.hafta, '', true).then(function () { o.r.da = ''; }).catch(function () {}); bildir('Görsel paylaşıldı.'); }
+        else if (s === 'indirildi') bildir('Görsel indirildi: telefonunun İndirilenler klasöründe.');
+      });
+    }).catch(function (e) { b(); if (!hataIsle(e)) bildir(hataMetni(e)); });
+  }
 });
