@@ -190,10 +190,10 @@ function kuryeGecmis(token, bas, bit) {
   return { bas: a.bas, bit: a.bit, mesailer: list.map(mesaiOzet_), toplam: toplamlar_(list), ucret: { saatlik: sayi_(k.saatlik), paketUcret: sayi_(k.paketUcret) } };
 }
 
-function mesaiBaslat(token, konum) {
+function mesaiBaslat(token, konum, restoranId) {
   return kilitle_(function () {
     var k = aktifKurye_(token);
-    return mesaiAc_(k, konum, false);
+    return mesaiAc_(k, konum, false, false, restoranId);
   });
 }
 
@@ -207,23 +207,33 @@ function yoneticiMesaiBaslat(token, kuryeId) {
   });
 }
 
-function mesaiAc_(k, konum, yonetici, hamDon) {
+function mesaiAc_(k, konum, yonetici, hamDon, secilen) {
   {
     var z = simdi_();
     var mes = DB.tum('mesailer');
     if (mes.some(function (m) { return m.kuryeId === k.id && m.durum === MD.ACIK; })) throw new Error('Zaten mesaidesin.');
-    // Bu mesaiyi en yakın vardiyaya bağla (3 saat öncesinden vardiya bitimine kadar)
+    var bugun = trTarih_(z), joker = k.tip === 'Joker';
+    // Joker ve yöneticinin izin verdiği kuryeler restoranı kendisi seçer
+    secilen = String(secilen || '');
+    if (secilen) {
+      var izin = typeof secilebilirRestoranlar_ === 'function' ? secilebilirRestoranlar_(k, bugun) : null;
+      if (!izin || izin.indexOf(secilen) < 0) throw new Error('Bu restoranda mesaiye başlayamazsın. Yöneticine sor.');
+      if (typeof yasakKontrol_ === 'function') yasakKontrol_(k, restoranHaritasi_()[secilen]);
+    }
+    // Bu mesaiyi en yakın vardiyaya bağla (3 saat öncesinden vardiya bitimine kadar).
+    // Restoran seçildiyse: joker hangi restoranda olursa olsun vardiyasını kullanır; diğerleri yalnız o restorandaki vardiyayı.
     var bagli = {};
     mes.forEach(function (m) { if (m.vardiyaId) bagli[m.vardiyaId] = true; });
-    var bugun = trTarih_(z), en = null;
+    var en = null;
     DB.tum('vardiyalar').forEach(function (v) {
       if (v.kuryeId !== k.id || bagli[v.id] || v.durum || v.tarih < gunEkle_(bugun, -1) || v.tarih > gunEkle_(bugun, 1)) return;
+      if (secilen && !joker && (v.restoranId || k.restoranId || '') !== secilen) return;
       var o = vardiyaOzet_(v);
       if (z < o.basMs - 3 * 3600000 || z > o.bitMs) return;
       if (!en || Math.abs(o.basMs - z) < Math.abs(en.basMs - z)) en = o;
     });
-    // Konum kontrolü: vardiyanın restoranı, yoksa kuryenin varsayılan restoranı
-    var rid = (en && en.restoranId) || k.restoranId || '', r = rid ? restoranHaritasi_()[rid] : null, mesafe = '';
+    // Konum kontrolü: seçilen restoran, yoksa vardiyanın restoranı, yoksa kuryenin varsayılan restoranı
+    var rid = secilen || (en && en.restoranId) || k.restoranId || '', r = rid ? restoranHaritasi_()[rid] : null, mesafe = '';
     if (r && r.durum !== 'Pasif' && (sayi_(r.enlem) || sayi_(r.boylam))) {
       if (konumVar_(konum)) mesafe = Math.round(mesafe_(konum.lat, konum.lng, sayi_(r.enlem), sayi_(r.boylam)));
       if (!yonetici) {
@@ -244,6 +254,8 @@ function mesaiAc_(k, konum, yonetici, hamDon) {
       durum: MD.ACIK, onayZamani: '', odeme: OD.YOK, odemeZamani: '', girisKonum: konumMetni_(konum), girisMesafe: mesafe === '' ? '' : String(mesafe),
       kuryeNot: '', not: yonetici ? 'Mesaiyi yönetici başlattı' : '' };
     DB.ekle('mesailer', m);
+    // Joker vardiyasını başka restoranda kullandıysa vardiya o restorana geçer (kadro da öyle görünür)
+    if (en && r && joker && en.restoranId !== r.id) DB.guncelle('vardiyalar', en.id, { restoranId: r.id, restoran: r.ad });
     if (en && m.gecikme > ayarlar_().tolerans) {
       olayYaz_({ tur: 'gec', tarih: en.tarih, kuryeId: k.id, kurye: k.ad, mesaiId: m.id, vardiyaId: en.id, dakika: m.gecikme,
         aciklama: 'Vardiya ' + en.bas + '\'de başlıyordu, ' + trSaat_(z) + '\'de girdi (' + m.gecikme + ' dk geç)' + (yonetici ? ', mesaiyi yönetici başlattı' : '') + '.' });
@@ -264,7 +276,8 @@ function mesaiBitir(token, paketGirdi, notGirdi, erkenNeden, ciftGirdi) {
     var v = m.vardiyaId ? DB.tum('vardiyalar').filter(function (x) { return x.id === m.vardiyaId; })[0] : null;
     if (v) {
       var vo = vardiyaOzet_(v), erken = Math.round((vo.bitMs - z) / 60000);
-      if (erken > ay.erkenTol) {
+      if (erken > ay.erkenTol && k.tip === 'Joker') d.erkenNeden = 'Joker: vardiyayı erken bitirdi (ceza yok)';
+      else if (erken > ay.erkenTol) {
         d.erkenNeden = alan_(erkenNeden, 300);
         olayYaz_({ tur: 'erken', tarih: m.tarih, kuryeId: k.id, kurye: k.ad, mesaiId: m.id, vardiyaId: v.id, dakika: erken,
           aciklama: 'Vardiya ' + v.bit + '\'de bitiyordu, ' + trSaat_(z) + '\'de çıktı (' + erken + ' dk erken). Neden: ' + (d.erkenNeden || 'yazmadı') + '. Yönetici izin vermezse izinsiz terk sayılır.' });

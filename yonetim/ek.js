@@ -447,19 +447,25 @@ function kuryeAraHtml() {
   return '<div class="kurye-ara">' + IK.ara + '<input id="kfAra" type="search" placeholder="Kurye ara: ad, telefon ya da plaka" value="' + esc(Y.kf.ara || '') + '" autocomplete="off" aria-label="Kurye ara"></div>';
 }
 function kuryeChipEk(k) {
+  var ekR = [k.ekRestoranId, k.ekRestoranId2].filter(Boolean).length;
   return (k.tip ? '<span class="chip ' + (k.tip === 'Joker' ? 'c-turuncu' : k.tip === 'Günlükçü' ? 'c-bekliyor' : 'c-pasif') + '">' + esc(k.tip) + '</span>' : '') +
+    (ekR ? '<span class="chip c-acik">' + (ekR + 1) + ' restoran</span>' : '') +
     (k.rol ? '<span class="chip c-acik">' + esc(k.rol) + '</span>' : '') + (k.durum === 'Ayrıldı' ? '<span class="chip c-red">Ayrıldı' + (k.cikisTarih ? ' ' + tarihK(k.cikisTarih) : '') + '</span>' : '') +
     (k.durum === 'Aktif' && !k.sifreVar ? '<span class="chip c-bekliyor">İlk şifre 1234</span>' : '') +
     (k.durum === 'Aktif' && k.sifreVar && k.sifreDegis ? '<span class="chip c-bekliyor">Şifresi 1234, değiştirmedi</span>' : '');
 }
-var KURYE_EK_UI = [['tip', 'Çalışma tipi', 'secim', [''].concat(KURYE_TIPLERI)], ['rol', 'Rol', 'secim', ['', 'Şef']], ['basTarih', 'Başlama tarihi', 'tarih'], ['basvuruTarih', 'Başvuru tarihi', 'tarih'],
-  ['sabitIzin', 'Sabit izin günü', 'secim', [''].concat(GUNLER)], ['izinNot', 'İzin notu (kalıcı)'], ['ekRestoranId', 'Ek şube (2. işletme)', 'restoran'], ['bolge', 'Bölge'],
+var KURYE_EK_UI = [['tip', 'Çalışma tipi', 'secim', [''].concat(KURYE_TIPLERI)], ['rol', 'Rol', 'secim', ['', 'Şef']],
+  ['ekRestoranId', '2. restoran (aynı gün burada da çalışabilir)', 'restoran'], ['ekRestoranId2', '3. restoran', 'restoran'], ['basTarih', 'Başlama tarihi', 'tarih'], ['basvuruTarih', 'Başvuru tarihi', 'tarih'],
+  ['sabitIzin', 'Sabit izin günü', 'secim', [''].concat(GUNLER)], ['izinNot', 'İzin notu (kalıcı)'], ['bolge', 'Bölge'],
   ['musaitlikNot', 'Çalışma saatleri / müsaitlik'], ['ucretNot', 'Anlaşılan ücret (not)'], ['fatura', 'Fatura', 'secim', SECENEK.fatura], ['iban', 'IBAN'], ['canta', 'Çanta tipi', 'secim', SECENEK.canta],
   ['motor', 'Motor marka / model'], ['p1', 'P1 belgesi', 'secim', ['', 'Var', 'Yok']], ['dogum', 'Doğum tarihi', 'tarih'], ['kanGrubu', 'Kan grubu', 'secim', SECENEK.kan],
   ['acilKisi', 'Acil durum kişisi'], ['cikisTarih', 'Çıkış tarihi', 'tarih'], ['cikisNeden', 'Çıkış nedeni', 'secim', SECENEK.cikis], ['tekrarAlinir', 'Tekrar alınır mı', 'secim', SECENEK.evetHayir]];
 function kuryeEkHtml(k) {
   k = k || {};
-  return '<details class="ek-alan"' + (k.id ? '' : '') + '><summary>Diğer bilgiler <small>tip, izin günü, fatura, IBAN, çanta, acil durum…</small></summary>' +
+  var acik = k.tip === 'Joker' || k.ekRestoranId || k.ekRestoranId2;
+  return '<details class="ek-alan"' + (acik ? ' open' : '') + '><summary>Çalışma tipi, joker, 2./3. restoran <small>izin günü, fatura, IBAN, çanta, acil durum…</small></summary>' +
+    '<p class="not-kucuk" style="margin:4px 0 0">Joker: mesaiye başlarken restoranı kendisi seçer, vardiyasını cezasız erken bitirip aynı gün başka restoranda başlayabilir. ' +
+    '2./3. restoran yazılan kurye aynı gün o restoranlarda da mesaiye başlayabilir.</p>' +
     KURYE_EK_UI.map(function (a) { return alanHtml(a, k[a[0]] || ''); }).join('') + '</details>';
 }
 function kuryeEkOku() { return alanOku(KURYE_EK_UI); }

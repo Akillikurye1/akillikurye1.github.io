@@ -380,3 +380,36 @@ function tahsilatYaz(token, rid, bas, durum, gonderildi) {
     return tahsilatBul_(r.id, hb);
   });
 }
+
+/* ------------------------------------------------------------------ */
+/* Joker ve birden fazla restoranda çalışan kuryeler                    */
+/* ------------------------------------------------------------------ */
+// 3. restoran (2. restoran mevcut "Ek Restoran ID" alanı)
+SEMA.kuryeler.alanlar = SEMA.kuryeler.alanlar.concat([['ekRestoranId2', '3. Restoran ID', 't']]);
+KURYE_EK.push('ekRestoranId2');
+/** Kuryenin mesaiye başlarken seçebileceği restoranlar (id listesi).
+ *  Joker: bütün aktif restoranlar. Yöneticinin 2./3. restoran yazdığı kurye: kendi restoranı, ek restoranları ve bugünkü vardiyalarının restoranları.
+ *  Diğerleri: null (restoran vardiyadan gelir, seçim yok). Şube yasağı olan restoran listede olmaz. */
+function secilebilirRestoranlar_(k, bugun) {
+  var rh = restoranHaritasi_(), aktif = function (id) { return id && rh[id] && rh[id].durum !== 'Pasif' && !yasakli_(k.id, id); };
+  if (k.tip === 'Joker') return Object.keys(rh).filter(aktif).sort(function (a, b) { return rh[a].ad.localeCompare(rh[b].ad, 'tr'); });
+  if (!k.ekRestoranId && !k.ekRestoranId2) return null;
+  var l = [k.restoranId, k.ekRestoranId, k.ekRestoranId2];
+  bugun = bugun || trTarih_(simdi_());
+  DB.tum('vardiyalar').forEach(function (v) { if (v.kuryeId === k.id && (v.tarih === bugun || v.tarih === gunEkle_(bugun, -1)) && v.restoranId) l.push(v.restoranId); });
+  var g = {};
+  return l.filter(function (id) { if (!aktif(id) || g[id]) return false; g[id] = 1; return true; });
+}
+/** Kurye ekranına giden restoran bilgisi: yalnız kuryenin işine yarayanlar (işletme ücretleri, yetkili telefonu vb. gitmez) */
+var KURYE_RESTORAN_ALAN = ['id', 'ad', 'adres', 'enlem', 'boylam', 'yaricap', 'durum', 'ciftPaket', 'ciftKm', 'kurallar', 'acilis', 'kapanis'];
+function kuryeRestoran_(r) { var o = restoranOzet_(r), s = {}; KURYE_RESTORAN_ALAN.forEach(function (a) { if (o[a] !== undefined) s[a] = o[a]; }); return s; }
+var kuryeEk2_ = kuryeEk_;
+kuryeEk_ = function (k, sonuc) {
+  kuryeEk2_(k, sonuc);
+  var rh = restoranHaritasi_(), sec = secilebilirRestoranlar_(k);
+  sonuc.secilebilir = sec;
+  if (sec) sec.forEach(function (id) { sonuc.restoranlar[id] = 1; });
+  var temiz = {};
+  Object.keys(sonuc.restoranlar || {}).forEach(function (id) { if (rh[id]) temiz[id] = kuryeRestoran_(rh[id]); });
+  sonuc.restoranlar = temiz;
+};

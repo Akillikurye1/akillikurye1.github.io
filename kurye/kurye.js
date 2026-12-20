@@ -574,6 +574,7 @@ function uzakAlarm() {
 /** Başlanacak vardiyanın restoranı (yoksa kuryenin varsayılan restoranı) */
 function baslanacakRestoran() {
   var d = S.veri, z = simdi(), v = siradakiVardiya();
+  if (S.secRid && d.restoranlar && d.restoranlar[S.secRid]) return d.restoranlar[S.secRid];
   if (v && z < v.basMs - 3 * 3600000) v = null;
   var id = (v && v.restoranId) || d.kurye.restoranId;
   return id && d.restoranlar ? d.restoranlar[id] || null : null;
@@ -595,8 +596,47 @@ function konumAl() {
     } catch (e) { son({ hata: 'yok' }); }
   });
 }
+/** Joker ya da birden fazla restoranda çalışabilen kurye: restoranı kendisi seçer */
+function secimListesi() {
+  var l = S.veri.secilebilir, rl = S.veri.restoranlar || {};
+  if (!l || !l.length) return null;
+  return l.map(function (id) { return rl[id]; }).filter(Boolean);
+}
 function basla(btn) {
   sesAc();
+  S.secRid = '';
+  var sl = secimListesi();
+  if (sl && sl.length > 1) { restoranSecAc(); return; }
+  if (sl && sl.length === 1) S.secRid = sl[0].id;
+  baslaKonum(btn);
+}
+function restoranSecAc() {
+  var l = secimListesi();
+  if (AK.DEMO) { restoranSecCiz(l, null); return; }
+  modalAc('<div class="alarm"><div class="zil" style="background:var(--ana-acik);color:var(--ana);animation:none">' + IK.konum + '</div><h2>Yakındaki restoranlar bulunuyor…</h2><span class="donuyor" style="color:var(--ana)"></span></div>', { alt: false });
+  konumAl().then(function (k) { restoranSecCiz(l, k.hata ? null : k); });
+}
+function restoranSecCiz(l, konum) {
+  var v = siradakiVardiya(), z = simdi(), vr = v && z > v.basMs - 3 * 3600000 && z < v.bitMs ? v.restoranId : '';
+  S.secKonum = konum;
+  var x = l.map(function (r) { return { r: r, m: konum && (r.enlem || r.boylam) ? mesafe_(konum.lat, konum.lng, r.enlem, r.boylam) : null }; });
+  x.sort(function (a, b) {
+    if (a.m !== null && b.m !== null) return a.m - b.m;
+    if (a.m !== null || b.m !== null) return a.m === null ? 1 : -1;
+    return (b.r.id === vr) - (a.r.id === vr) || a.r.ad.localeCompare(b.r.ad, 'tr');
+  });
+  var joker = S.veri.kurye.tip === 'Joker';
+  var h = '<h2>Hangi restoranda başlıyorsun?</h2><p class="soluk">' + (joker ? 'Jokersin: çalışacağın restoranı sen seçersin. Vardiyanı erken bitirip aynı gün başka restoranda tekrar başlayabilirsin.'
+    : 'Bugün birden fazla restoranda çalışabilirsin. Şu an hangisindeysen onu seç.') + '</p><div class="rsec">';
+  x.forEach(function (o) {
+    var yakin = o.m !== null && o.m <= (o.r.yaricap || 10) + 15;
+    h += '<button class="rsec-satir' + (yakin ? ' yakin' : '') + '" data-is="restoranSec" data-r="' + esc(o.r.id) + '"><div><b>' + esc(o.r.ad) + '</b>' + (o.r.adres ? '<span>' + esc(o.r.adres) + '</span>' : '') + '</div>' +
+      '<div class="sag">' + (o.m !== null ? '<em>' + (yakin ? 'Buradasın' : mesafeF(o.m)) + '</em>' : '') + (o.r.id === vr ? '<small>Vardiyan burada</small>' : '') + '</div></button>';
+  });
+  h += '</div>' + (konum || AK.DEMO ? '' : '<p class="not-kucuk">Konumun alınamadı; restoranı seçince tekrar denenir.</p>');
+  modalAc(h, { alt: false });
+}
+function baslaKonum(btn) {
   var r = baslanacakRestoran();
   if (!r) { mesaiAc(null, btn); return; }
   if (AK.DEMO) {
@@ -631,8 +671,8 @@ function mesaiAc(konum, btn) {
   var bitti = btn ? mesgul(btn, 'Başlatılıyor…') : function () {};
   var r = baslanacakRestoran();
   if (r && !AK.DEMO) konumEkrani(r, 'Mesain başlatılıyor…');
-  api('mesaiBaslat', token(), konum).then(function (m) {
-    S.veri.acik = m;
+  api('mesaiBaslat', token(), konum, S.secRid || '').then(function (m) {
+    S.veri.acik = m; S.secRid = '';
     modalKapat();
     KT_.son = Date.now();
     bildir((m.restoran ? m.restoran + ': ' : '') + (m.gecikme > S.veri.ayar.tolerans ? 'mesain başladı (' + m.gecikme + ' dk geç). Kolay gelsin!' : 'mesain başladı. Kolay gelsin!'));
@@ -648,10 +688,12 @@ function mesaiAc(konum, btn) {
 function bitirAc() {
   var a = S.veri.acik; if (!a) return;
   var dk = (simdi() - a.girisMs) / 60000;
-  var erken = a.vardiyaBitMs ? Math.round((a.vardiyaBitMs - simdi()) / 60000) : 0, erkenMi = erken > (S.veri.ayar.erkenTol || 10);
+  var erken = a.vardiyaBitMs ? Math.round((a.vardiyaBitMs - simdi()) / 60000) : 0, joker = S.veri.kurye.tip === 'Joker';
+  var erkenMi = !joker && erken > (S.veri.ayar.erkenTol || 10), jokerErken = joker && erken > (S.veri.ayar.erkenTol || 10);
   modalAc('<h2>Mesaiyi bitir</h2><p class="soluk">Giriş ' + esc(a.giris.slice(11)) + ' · şimdi ' + saatStr(simdi()) + ' · <b>' + sureF(dk) + '</b></p>' +
     (erkenMi ? '<div class="erken-uyari"><b>Vardiyan ' + esc(a.vardiyaBit) + '\'de bitiyor (' + sureF(erken) + ' var).</b>' +
       'Erken çıkarsan yöneticin izin vermezse vardiyayı izinsiz terk etmiş sayılırsın.</div>' : '') +
+    (jokerErken ? '<div class="oneri" style="margin:0 0 12px">Jokersin: vardiyan ' + esc(a.vardiyaBit) + '\'de bitiyor ama cezasız bitirebilirsin. Bugün başka restoranda tekrar mesaiye başlayabilirsin.</div>' : '') +
     '<form id="fBitir" novalidate>' +
     (erkenMi ? '<label for="bNeden">Erken çıkma nedenin</label><textarea id="bNeden" maxlength="300" placeholder="Örneğin: hastalandım, yöneticiye haber verdim"></textarea>' : '') +
     paketAlanHtml(a.ciftPaket, a.ciftKm) +
@@ -1001,6 +1043,12 @@ eylemleriBagla({
     modalKapat(); tazele();
     bildir(t === 'donuyor' ? 'Restorana döndüğün bildirildi.' : 'Teslimatta olduğun bildirildi. Kolay gelsin!');
     api('uzakCevap', token(), t).catch(function (e) { if (!hataIsle(e, false)) bildir(hataMetni(e)); });
+  },
+  restoranSec: function (el) {
+    S.secRid = el.getAttribute('data-r');
+    var k = S.secKonum;
+    modalKapat();
+    if (k && !AK.DEMO) mesaiAc(k); else baslaKonum();
   },
   demoKonum: function (el) {
     var r = baslanacakRestoran(), m = +el.getAttribute('data-m');
