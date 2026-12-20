@@ -400,6 +400,8 @@ function mesaiDuzenle(id) {
     '<div class="iki mt8"><button class="btn ikincil" type="button" data-is="mKaydet" data-d="">Onaylamadan kaydet</button>' +
     '<button class="btn kirmizi-cizgi" type="button" data-is="mKaydet" data-d="Reddedildi">Reddet</button></div>' +
     (m.durum === 'Onaylandı' ? '<button class="btn ikincil mt8" type="button" data-is="odemeTek" data-id="' + esc(m.id) + '" data-o="' + (m.odeme === 'Ödendi' ? '0' : '1') + '">' + IK.cuzdan + (m.odeme === 'Ödendi' ? 'Ödenmedi olarak işaretle' : 'Ödendi olarak işaretle') + '</button>' : '') +
+    (acik && m.terkZaman ? '<button class="btn yesil mt8" type="button" data-is="terkIptal" data-id="' + esc(m.id) + '">' + IK.tik + 'İzinsiz terki iptal et, vardiyaya geri al</button>' : '') +
+    (!acik && m.odeme !== 'Ödendi' && m.tarih >= gunEkle(tarihStr(), -1) ? '<button class="btn ikincil mt8" type="button" data-is="mYenidenAc" data-id="' + esc(m.id) + '">' + IK.oynat + 'Mesaiyi yeniden aç (yanlışlıkla bitirildiyse)</button>' : '') +
     '<div id="mHata"></div></form>');
   Y.duzenlenen = m;
   var f = document.getElementById('fMD');
@@ -1037,7 +1039,7 @@ function disiplinSayfa() {
     h += '<div class="k-satir olay' + (o.durum === 'Sayılmaz' ? ' sayilmaz' : '') + '">' + avatar(k) + '<div class="govde"><b>' + esc(o.kurye) + '</b>' +
       '<div class="chipler">' + olayChip(o) + (o.durum === 'Uyarı' ? '<span class="chip c-pasif">uyarı</span>' : '') + '</div>' +
       '<div class="alt">' + esc(o.aciklama) + (o.not ? '<br><i>Not: ' + esc(o.not) + '</i>' : '') + '</div></div>' +
-      '<div class="sag">' + (o.durum === 'Eksi' ? '<button class="btn kucuk ikincil" data-is="olaySay" data-id="' + esc(o.id) + '" data-d="Sayılmaz">' + (o.tur === 'erken' ? 'İzin ver' : 'Sayma') + '</button>'
+      '<div class="sag">' + (o.durum === 'Eksi' ? '<button class="btn kucuk ikincil" data-is="olaySay" data-id="' + esc(o.id) + '" data-d="Sayılmaz">' + (o.tur === 'erken' ? 'İzin ver' : o.tur === 'terk' ? 'İptal et' : 'Sayma') + '</button>'
         : o.durum === 'Sayılmaz' ? '<button class="btn kucuk ikincil" data-is="olaySay" data-id="' + esc(o.id) + '" data-d="Eksi">Geri al</button>' : '') + '</div></div>';
   });
   h += '</div>';
@@ -1270,6 +1272,29 @@ function ayarSayfa() {
 /* ================================================================= */
 /* Olaylar                                                            */
 /* ================================================================= */
+/* İzinsiz terki iptal etme ve yanlışlıkla bitirilen mesaiyi yeniden açma (iki dokunuşla) */
+function ikiDokunus(el, soru) {
+  if (el.getAttribute('data-onay') === '1') return true;
+  var eski = el.innerHTML; el.setAttribute('data-onay', '1'); el.innerHTML = soru;
+  setTimeout(function () { if (document.body.contains(el) && el.getAttribute('data-onay') === '1') { el.removeAttribute('data-onay'); el.innerHTML = eski; } }, 5000);
+  return false;
+}
+eylemleriBagla({
+  terkIptal: function (el) {
+    if (!ikiDokunus(el, 'Terk iptal edilsin mi? Tekrar dokun')) return;
+    var b = mesgul(el, 'Geri alınıyor…');
+    api('terkIptal', token(), el.getAttribute('data-id')).then(function (m) {
+      modalKapat(); bildir(m.kurye + ' vardiyaya geri alındı; izinsiz terk eksi sayılmayacak. Uzaklık takibi baştan başladı.', null, null, 5000); yukle(true);
+    }).catch(function (e) { b(); if (!hataIsle(e, false)) bildir(hataMetni(e)); });
+  },
+  mYenidenAc: function (el) {
+    if (!ikiDokunus(el, 'Mesai yeniden açılsın mı? Tekrar dokun')) return;
+    var b = mesgul(el, 'Açılıyor…');
+    api('mesaiYenidenAc', token(), el.getAttribute('data-id')).then(function (m) {
+      modalKapat(); bildir(m.kurye + ' yeniden mesaide (giriş ' + m.giris.slice(11) + '). Mesaiyi bitirince paket sayısını kendisi yazacak.', null, null, 6000); yukle(true);
+    }).catch(function (e) { b(); var h = document.getElementById('mHata'); if (!hataIsle(e, false)) { if (h) hataGoster(h, e); else bildir(hataMetni(e)); } });
+  }
+});
 eylemleriBagla({
   modalKapat: modalKapat,
   yenile: function () { hepsiniYenile(); },
@@ -1364,7 +1389,7 @@ eylemleriBagla({
   olaySay: function (el) {
     var b = mesgul(el, ''), dur = el.getAttribute('data-d');
     api('olayGuncelle', token(), el.getAttribute('data-id'), { durum: dur }).then(function (o) {
-      bildir(dur === 'Sayılmaz' ? (o.tur === 'erken' ? 'Erken çıkışa izin verildi.' : 'Bu kayıt eksi sayılmayacak.') : 'Kayıt yeniden eksi sayılıyor.');
+      bildir(dur === 'Sayılmaz' ? (o.tur === 'erken' ? 'Erken çıkışa izin verildi.' : o.tur === 'terk' ? 'İzinsiz terk iptal edildi; mesaisi açıksa kurye vardiyaya geri alındı.' : 'Bu kayıt eksi sayılmayacak.') : 'Kayıt yeniden eksi sayılıyor.');
       (Y.veri.olaylar || []).forEach(function (x) { if (x.id === o.id) { x.durum = o.durum; x.baslik = o.baslik; } });
       ciz();
     }).catch(function (er) { b(); if (!hataIsle(er, false)) bildir(hataMetni(er)); });

@@ -413,3 +413,65 @@ kuryeEk_ = function (k, sonuc) {
   Object.keys(sonuc.restoranlar || {}).forEach(function (id) { if (rh[id]) temiz[id] = kuryeRestoran_(rh[id]); });
   sonuc.restoranlar = temiz;
 };
+
+/* ------------------------------------------------------------------ */
+/* Yönetici düzeltmeleri: izinsiz terki iptal et, bitirilen mesaiyi aç  */
+/* ------------------------------------------------------------------ */
+AK_API.terkIptal = terkIptal;
+AK_API.mesaiYenidenAc = mesaiYenidenAc;
+var TERK_TEMIZ = { terkZaman: '', terkUyari: '', terkCevap: '', uzakBas: '', uyariMesafe: '' };
+/** Bir mesai için yazılmış eksi kayıtları (erken çıkış, izinsiz terk) "sayılmaz" yapar */
+function olaySayma_(mesaiId, turler, not) {
+  var n = 0;
+  DB.tum('olaylar').forEach(function (o) {
+    if (o.mesaiId !== mesaiId || turler.indexOf(o.tur) < 0 || o.durum !== OLAY_SAYILIR) return;
+    var d = { durum: OLAY_SAYILMAZ, not: alan_(not, 200) };
+    if (o.tur === 'erken') d.baslik = 'Erken çıkış (izinli)';
+    DB.guncelle('olaylar', o.id, d); n++;
+  });
+  return n;
+}
+function mesaiBulY_(id) {
+  var m = DB.tum('mesailer').filter(function (x) { return x.id === id; })[0];
+  if (!m) throw new Error('Mesai bulunamadı.');
+  return m;
+}
+/** Yanlışlıkla bitirilen mesaiyi yeniden açar: kurye mesaide sayılır, çıkışı ve paket sayısını mesai bitince kendisi yazar. */
+function mesaiYenidenAc_(m) {
+  if (m.durum === MD.ACIK) return m;
+  if (m.odeme === OD.VAR) throw new Error('Ödemesi yapılmış mesai yeniden açılamaz.');
+  if (m.tarih < gunEkle_(trTarih_(simdi_()), -1)) throw new Error('Yalnız bugünün ya da dünün mesaisi yeniden açılabilir.');
+  var ac = DB.tum('mesailer').filter(function (x) { return x.kuryeId === m.kuryeId && x.durum === MD.ACIK; })[0];
+  if (ac) throw new Error((m.kurye || 'Kurye') + ' şu an başka bir mesaide (giriş ' + String(ac.giris).slice(11) + '). Yanlış açıldıysa önce onu reddet, sonra tekrar dene.');
+  var d = { durum: MD.ACIK, cikis: '', sure: 0, paket: 0, cift: 0, bildirilenPaket: 0, bildirilenCift: 0, saatKazanc: 0, paketKazanc: 0, toplam: 0,
+    onayZamani: '', otoKapandi: '', paketBekliyor: '', erkenNeden: '' };
+  Object.keys(TERK_TEMIZ).forEach(function (a) { d[a] = ''; });
+  DB.guncelle('mesailer', m.id, d);
+  olaySayma_(m.id, ['erken', 'terk'], 'Yönetici mesaiyi yeniden açtı');
+  return mesaiBulY_(m.id);
+}
+function mesaiYenidenAc(token, id) {
+  yoneticiKontrol_(token);
+  return kilitle_(function () { return mesaiOzet_(mesaiYenidenAc_(mesaiBulY_(id)), true); });
+}
+/** İzinsiz terki iptal eder ve kuryeyi vardiyaya geri alır: eksi sayılmaz, uzaklık takibi baştan başlar. Mesai kapandıysa yeniden açılır. */
+function terkIptal(token, id) {
+  yoneticiKontrol_(token);
+  return kilitle_(function () {
+    var m = mesaiBulY_(id);
+    if (m.durum !== MD.ACIK) m = mesaiYenidenAc_(m);
+    DB.guncelle('mesailer', m.id, TERK_TEMIZ);
+    olaySayma_(m.id, ['terk'], 'Yönetici terki iptal etti, kurye vardiyaya geri alındı');
+    return mesaiOzet_(mesaiBulY_(m.id), true);
+  });
+}
+// Disiplin listesinde izinsiz terk "Sayma" yapılınca kurye de vardiyaya geri alınır (mesai açıksa)
+var olayGuncelle2_ = olayGuncelle;
+olayGuncelle = function (token, id, g) {
+  var r = olayGuncelle2_(token, id, g);
+  if (r && r.tur === 'terk' && g && g.durum === OLAY_SAYILMAZ && r.mesaiId) {
+    kilitle_(function () { var m = DB.tum('mesailer').filter(function (x) { return x.id === r.mesaiId; })[0]; if (m && m.durum === MD.ACIK && m.terkZaman) DB.guncelle('mesailer', m.id, TERK_TEMIZ); });
+  }
+  return r;
+};
+AK_API.olayGuncelle = olayGuncelle;

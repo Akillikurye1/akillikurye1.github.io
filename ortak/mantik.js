@@ -850,7 +850,9 @@ function disiplinDenetim_() {
         }
         if (m.terkUyari && !m.terkCevap && !m.terkZaman && z - zamanMs_(m.terkUyari) >= ay.cevapDk * 60000) {
           var simdiM = sayi_(m.sonMesafe), uyariM = sayi_(m.uyariMesafe), yaklasmiyor = !m.uyariMesafe || simdiM >= uyariM - 200;
-          if (simdiM > ay.uzakMesafe && yaklasmiyor) {
+          // Terk için uyarıdan SONRA gelmiş bir konum gerekir: konum gelmiyorsa (uygulama kapalı) eski konuma bakıp terk yazılmaz, "konum yok" uyarısı kalır
+          var tazeKonum = m.sonKonumZaman && zamanMs_(m.sonKonumZaman) > zamanMs_(m.terkUyari);
+          if (simdiM > ay.uzakMesafe && yaklasmiyor && tazeKonum) {
             d.terkZaman = trZaman_(z);
             olayYaz_({ tur: 'terk', tarih: m.tarih, kuryeId: m.kuryeId, kurye: m.kurye, mesaiId: m.id, vardiyaId: m.vardiyaId,
               aciklama: 'Uyarıya ' + ay.cevapDk + ' dk cevap vermedi, restorana ' + mesafeMetni_(simdiM) + ' uzakta ve yaklaşmıyor. Uzaklaşma: ' + (m.uzakBas || '').slice(11) + '.',

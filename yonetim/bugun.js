@@ -229,7 +229,10 @@ function bgAc(id) {
   }
   var is = [];
   if (v && !v.mesai && v.kuryeId && !v.durum && v.basMs - z < 3 * 3600000 && v.bitMs > z) is.push('<button class="btn ikincil" data-is="adinaBaslat" data-k="' + esc(k.id) + '">' + IK.oynat + 'Kurye adına mesaiyi başlat</button>');
+  if (m && m.terkZaman) is.push('<button class="btn yesil" data-is="terkIptal" data-id="' + esc(m.id) + '">' + IK.tik + 'Terki iptal et, vardiyaya geri al</button>');
   if (m) is.push('<button class="btn ikincil" data-is="mDuzenle" data-id="' + esc(m.id) + '">' + IK.kalem + 'Mesaiyi düzenle / bitir</button>');
+  var bm = !m && v && v.mesai && v.mesai.durum !== 'Mesaide' ? v.mesai : null;
+  if (bm) is.push('<button class="btn ikincil" data-is="mDuzenle" data-id="' + esc(bm.id) + '">' + IK.kalem + 'Bitmiş mesaiyi düzenle / yeniden aç</button>');
   if (t) {
     var e = vardiyaEylemHtml(t);
     if (e) is.push(e.replace('<div class="eylem-satir">', '<div class="bg-eylem">').replace(/class="metin-btn"/g, 'class="btn ikincil"'));
