@@ -394,3 +394,30 @@ body.yonetim{padding-bottom:40px}
 .hr-tutar .buyuk{font-size:19px;font-weight:800;color:var(--ana);background:var(--sari-acik);padding:10px 12px;margin:4px 0 0}
 .hr-tutar dt.buyuk{border-radius:12px 0 0 12px}.hr-tutar dd.buyuk{border-radius:0 12px 12px 0}
 .hr-tahsil{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:14px 0 12px;font-size:13px}
+.hr-sec{max-width:420px;margin:0 0 12px}
+.hkc-bas{display:flex;align-items:center;gap:12px;margin:0 0 14px;padding-right:44px}
+.hkc-bas h2{margin:0;font-size:19px}
+.hkc-bas span{font-size:13px;color:var(--gri)}
+.hkc-ozet{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin:0 0 12px}
+.hkc-ozet.k5{grid-template-columns:repeat(3,1fr)}
+.hkc-ozet div{background:#FAF8F2;border-radius:12px;padding:9px 10px}
+.hkc-ozet span{display:block;font-size:11.5px;color:var(--gri);font-weight:600}
+.hkc-ozet b{font-size:15px;white-space:nowrap}
+.hkc-ozet small{font-weight:500;font-size:11px}
+.hkc-ozet .net{grid-column:1/-1;background:var(--sari-acik);display:flex;justify-content:space-between;align-items:center}
+.hkc-ozet .net span{font-size:14px;color:#7A5600}
+.hkc-ozet .net b{font-size:20px;color:var(--ana)}
+.hkc-gunler{border:1px solid var(--cizgi);border-radius:14px;overflow:hidden;background:#fff}
+.hkc-gun{display:flex;gap:12px;padding:10px 12px;border-bottom:1px solid var(--cizgi)}
+.hkc-gun:last-child{border-bottom:0}
+.hkc-gun.bos{background:#FBFAF7}
+.hkc-t{flex:none;width:42px;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;padding-top:2px}
+.hkc-t b{font-size:14px}
+.hkc-t span{font-size:11.5px;color:var(--gri)}
+.hkc-m{flex:1;min-width:0;display:flex;flex-direction:column;gap:8px;justify-content:center}
+.hkc-gun.bos .hkc-m{font-size:13px}
+.hkc-satir{display:flex;justify-content:space-between;gap:10px}
+.hkc-satir b{font-size:14.5px}
+.hkc-satir small{display:block;font-size:12.5px;color:var(--gri)}
+.hkc-satir .sag{text-align:right;display:flex;flex-direction:column;align-items:flex-end;gap:4px}
+.hkc-satir .chip{font-size:11px;padding:2px 7px}

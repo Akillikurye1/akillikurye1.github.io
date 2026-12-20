@@ -956,14 +956,14 @@ function hakedisDokum(token, bas, bit) {
     return true;
   }).sort(function (x, y) { return x.giris < y.giris ? -1 : 1; }).map(function (m) {
     if (sayi_(m.saatlik)) saatlik[m.kuryeId] = sayi_(m.saatlik);
-    return { kuryeId: m.kuryeId, kurye: m.kurye, tarih: m.tarih, giris: m.giris, cikis: m.cikis || '', restoran: m.restoran || '', sure: sayi_(m.sure), paket: sayi_(m.paket),
+    return { id: m.id, kuryeId: m.kuryeId, kurye: m.kurye, tarih: m.tarih, giris: m.giris, cikis: m.cikis || '', restoranId: m.restoranId || '', restoran: m.restoran || '', sure: sayi_(m.sure), paket: sayi_(m.paket),
       cift: sayi_(m.cift), saatlik: sayi_(m.saatlik), paketUcret: sayi_(m.paketUcret), saatKazanc: sayi_(m.saatKazanc), paketKazanc: sayi_(m.paketKazanc),
       toplam: sayi_(m.toplam), durum: m.durum, odeme: m.odeme || OD.YOK, oto: m.otoKapandi ? 1 : 0, paketBekliyor: m.paketBekliyor === 'Evet' ? 1 : 0 };
   });
   var kl = DB.tum('olaylar').filter(function (o) { return o.tarih >= a.bas && o.tarih <= a.bit && o.durum !== OLAY_SAYILMAZ && o.kesinti; })
     .sort(function (x, y) { return x.tarih < y.tarih ? -1 : 1; }).map(function (o) {
       var k = kur[o.kuryeId] || {}, s = saatlik[o.kuryeId] || sayi_(k.saatlik);
-      return { kuryeId: o.kuryeId, kurye: o.kurye || k.ad || '', tarih: o.tarih, olay: OLAY[o.tur] || o.tur || '', kesinti: o.kesinti, saat: sayi_(o.kesintiSaat), tl: sayi_(o.kesintiTL),
+      return { kuryeId: o.kuryeId, kurye: o.kurye || k.ad || '', tarih: o.tarih, restoran: o.restoran || '', olay: OLAY[o.tur] || o.tur || '', kesinti: o.kesinti, saat: sayi_(o.kesintiSaat), tl: sayi_(o.kesintiTL),
         saatlik: s, tutar: yuvarla_(sayi_(o.kesintiSaat) * s + sayi_(o.kesintiTL)) };
     });
   var ids = {}, onaylar = {};
