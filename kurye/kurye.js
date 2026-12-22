@@ -249,20 +249,36 @@ function izinKaydet(o) { depo.koy(IZIN_ANAHTAR, JSON.stringify(o)); }
 function bildirimDurumu() { return window.Notification ? Notification.permission : 'yok'; }
 function iosMu() { return /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1); }
 function standaloneMu() { return (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true; }
+/** Konum izninin tarayıcıdaki durumu: granted | denied | prompt ('' = bilinmiyor) */
+var KONUM_DURUM = '';
+function konumIzniOku() {
+  try {
+    if (!navigator.permissions || !navigator.permissions.query) return;
+    navigator.permissions.query({ name: 'geolocation' }).then(function (s) {
+      KONUM_DURUM = s.state;
+      s.onchange = function () { KONUM_DURUM = s.state; if (typeof izinZorla === 'function') izinZorla(); };
+    }).catch(function () { /* desteklenmiyor */ });
+  } catch (e) { /* desteklenmiyor */ }
+}
+konumIzniOku();
+document.addEventListener('visibilitychange', function () { if (!document.hidden) konumIzniOku(); });
 /** Bildirim izni ve takvim zorunlu: ikisi de tamamlanmadan uygulama kullanılamaz. */
 function izinAdimlari() {
   var o = izinDurumu(), b = bildirimDurumu(), takvimVar = AK.DEMO || !!(S.veri && S.veri.takvimUrl);
-  return { bildirim: AK.DEMO ? o.bildirim === 'granted' : b === 'granted', takvim: !takvimVar || !!o.takvim, takvimVar: takvimVar, durum: b };
+  var gv = !!navigator.geolocation, kRed = KONUM_DURUM === 'denied' || (!!o.konumRed && KONUM_DURUM !== 'granted');
+  return { bildirim: AK.DEMO ? o.bildirim === 'granted' : b === 'granted', takvim: !takvimVar || !!o.takvim, takvimVar: takvimVar, durum: b,
+    konum: AK.DEMO ? !!o.konum : gv && !kRed && (KONUM_DURUM === 'granted' || !!o.konum),
+    konumDurum: AK.DEMO ? '' : !gv ? 'yok' : kRed ? 'denied' : KONUM_DURUM };
 }
 function izinGerekli() {
   var d = S.veri;
   if (!d || d.bekliyor) return false;
   var a = izinAdimlari();
-  return !(a.bildirim && a.takvim);
+  return !(a.bildirim && a.takvim && a.konum);
 }
 function izinEkrani() {
   if (modalAcik() && !document.querySelector('#modalIc .alarm.izin')) return;
-  var a = izinAdimlari(), b = a.durum, ios = iosMu(), hepsi = a.bildirim && a.takvim;
+  var a = izinAdimlari(), b = a.durum, ios = iosMu(), hepsi = a.bildirim && a.takvim && a.konum, kd = a.konumDurum;
   function adim(no, tamam, baslik, alt, eylem, dugme) {
     return '<div class="izin-adim' + (tamam ? ' tamam' : '') + '"><span class="no">' + (tamam ? IK.tik : no) + '</span><div><b>' + baslik + '</b><span>' + alt + '</span></div>' +
       (tamam || !eylem ? '' : '<button class="btn kucuk sari" data-is="' + eylem + '">' + dugme + '</button>') + '</div>';
@@ -280,13 +296,20 @@ function izinEkrani() {
   var bEylem = AK.DEMO || b === 'default' ? 'izinBildirim' : (b === 'denied' || b === 'yok') ? 'izinKontrol' : 'izinBildirim';
   var bDugme = bEylem === 'izinKontrol' ? 'Kontrol et' : 'İzin ver';
   var bAlt = a.bildirim ? 'Açık' : b === 'yok' && !AK.DEMO ? (ios && !standaloneMu() ? 'Önce ana ekrana ekle' : 'Bu tarayıcıda yok') : b === 'denied' && !AK.DEMO ? 'Engellenmiş, ayarlardan aç' : 'Uyarılar telefonuna gelsin';
+  var kAlt = a.konum ? 'Açık' : kd === 'yok' ? 'Bu tarayıcıda yok' : kd === 'denied' ? 'Engellenmiş, aşağıdaki adımlarla aç' : 'Mesaiye başlarken restoranda olduğun kontrol edilir';
+  var kYardim = a.konum || AK.DEMO ? '' : kd === 'yok'
+    ? 'Bu tarayıcı konum vermiyor. Uygulamayı ' + (ios ? '<b>Safari</b>' : '<b>Chrome</b>') + '\'dan aç.'
+    : kd === 'denied' ? 'Konum izni daha önce reddedilmiş, telefon artık kendisi sormuyor. Şu adımlarla aç, sonra <b>Tekrar dene</b>\'ye bas:' + konumIzinAdimlari() : '';
+  var no = 1;
   modalAc('<div class="alarm izin" data-zorunlu="1"><div class="zil" style="background:var(--sari-acik);color:var(--ana);animation:none">' + IK.zil + '</div>' +
-    '<h2>Vardiya uyarılarını aç</h2><p class="soluk">Uygulamayı kullanmak için bu iki adım zorunlu. Vardiyaların takvimine kendiliğinden eklenir ve vardiyadan önce telefonun uyarır.</p>' +
-    adim(1, a.bildirim, 'Bildirimler', bAlt, bEylem, bDugme) +
+    '<h2>Uygulama izinlerini aç</h2><p class="soluk">Uygulamayı kullanmak için bu adımlar zorunlu. Vardiyaların takvimine eklenir, vardiyadan önce telefonun uyarır, mesaiye başlarken konumun kontrol edilir.</p>' +
+    adim(no++, a.bildirim, 'Bildirimler', bAlt, bEylem, bDugme) +
     (yardim ? '<div class="izin-yardim">' + yardim + '</div>' : '') +
-    (a.takvimVar ? adim(2, a.takvim, 'Takvim', ios ? 'Sorulunca "Abone ol"a bas' : 'Google Takvim\'e eklenir', a.bildirim ? 'izinTakvim' : '', 'Ekle') : '') +
+    adim(no++, a.konum, 'Konum', kAlt, kd === 'yok' ? '' : 'izinKonum', kd === 'denied' ? 'Tekrar dene' : 'İzin ver') +
+    (kYardim ? '<div class="izin-yardim">' + kYardim + '</div>' : '') +
+    (a.takvimVar ? adim(no++, a.takvim, 'Takvim', ios ? 'Sorulunca "Abone ol"a bas' : 'Google Takvim\'e eklenir', a.bildirim ? 'izinTakvim' : '', 'Ekle') : '') +
     '<div style="display:grid;gap:8px;margin-top:16px">' + (hepsi ? '<button class="btn" data-is="izinBitti">' + IK.tik + 'Devam et</button>'
-      : '<p class="not-kucuk" style="text-align:center;margin:0">' + (a.bildirim ? 'Son adım: takvimi ekle.' : 'Önce bildirim iznini ver.') + '</p>') + '</div></div>', { kapatma: true, alt: false });
+      : '<p class="not-kucuk" style="text-align:center;margin:0">' + (!a.bildirim ? 'Önce bildirim iznini ver.' : !a.konum ? 'Konum iznini ver: telefon sorunca "İzin Ver"e bas.' : 'Son adım: takvimi ekle.') + '</p>') + '</div></div>', { kapatma: true, alt: false });
   S.izinImza = JSON.stringify(a);
 }
 function izinBildirim() {
@@ -299,6 +322,29 @@ function izinBildirim() {
     izinEkrani();
     if (p !== 'granted') bildir(p === 'denied' ? 'Bildirim engellendi. Aşağıdaki adımlarla ayarlardan aç.' : 'Bildirim izni gerekli. Sorulunca "İzin ver"e bas.', null, null, 6000);
   });
+}
+/** Konum iznini ister: telefonun kendi "konumuna izin verilsin mi?" sorusu çıkar. */
+function izinKonum() {
+  sesAc();
+  var o = izinDurumu();
+  if (AK.DEMO) { o.konum = Date.now(); izinKaydet(o); modalKapat(); izinEkrani(); bildir('Gerçek telefonda burada konum izni sorulur.'); return; }
+  if (!navigator.geolocation) { izinEkrani(); return; }
+  bildir('Telefon konum izni soracak: "İzin Ver" ya da "Uygulamayı kullanırken"e bas.', null, null, 6000);
+  function bitir(izinli) {
+    o = izinDurumu();
+    if (izinli) { o.konum = Date.now(); o.konumRed = 0; KONUM_DURUM = 'granted'; }
+    else { o.konum = 0; o.konumRed = Date.now(); }
+    izinKaydet(o);
+    izinEkrani();
+    if (izinli) bildir('Konum izni verildi.');
+    else bildir('Konum izni verilmedi. Aşağıdaki adımlarla aç, sonra Tekrar dene\'ye bas.', null, null, 6000);
+  }
+  try {
+    navigator.geolocation.getCurrentPosition(function () { bitir(true); }, function (e) {
+      // 1 = izin yok; 2/3 = izin var ama konum o an bulunamadı (kapalı alan vb.)
+      bitir(!(e && e.code === 1));
+    }, { enableHighAccuracy: false, timeout: 20000, maximumAge: 600000 });
+  } catch (e) { bitir(false); }
 }
 function izinTakvim() {
   var o = izinDurumu();
@@ -666,13 +712,13 @@ function konumIzinAdimlari() {
   var l = iPhoneMu() ? [
     '<b>Ayarlar → Gizlilik ve Güvenlik → Konum Servisleri</b> açık olsun.',
     'Aynı sayfada aşağı in: <b>Safari Web Siteleri</b> → <b>Uygulamayı Kullanırken</b> seç, <b>Kesin Konum</b> açık olsun.',
-    '<b>Ayarlar → Safari → Konum</b> → <b>Sor</b> ya da <b>İzin Ver</b> seç.',
+    '<b>Ayarlar → Safari → Konum</b> (yeni iPhone\'larda Ayarlar → Uygulamalar → Safari → Konum) → <b>Sor</b> ya da <b>İzin Ver</b> seç. Akıllı Kurye\'nin Ayarlar\'da ayrı bir bölümü yoktur, konumu Safari üzerinden alır.',
     'Akıllı Kurye\'yi tamamen kapat (alttan yukarı kaydır), yeniden aç ve Mesaiye başla\'ya bas. Soru gelirse <b>İzin Ver</b> de.',
     'Yine olmazsa ana ekrandaki simgeyi sil, Safari\'den tekrar <b>Ana Ekrana Ekle</b> yap.'
   ] : [
     'Telefonun <b>Konum (GPS)</b> açık olsun: ekranı yukarıdan aşağı çek, Konum\'a dokun.',
-    'Akıllı Kurye simgesine basılı tut → <b>Uygulama bilgisi → İzinler → Konum</b> → <b>Uygulamayı kullanırken izin ver</b>, <b>Tam konum</b> açık.',
-    'Simge yoksa Chrome\'da: <b>⋮ → Ayarlar → Site ayarları → Konum</b> → akillikurye1.github.io → <b>İzin ver</b>.',
+    '<b>Ayarlar → Uygulamalar → Chrome → İzinler → Konum</b> → <b>Uygulamayı kullanırken izin ver</b>, <b>Tam konum</b> açık. (Akıllı Kurye\'nin kendi izin sayfası yoktur, konumu Chrome üzerinden alır.)',
+    'Chrome\'u aç → <b>⋮ → Ayarlar → Site ayarları → Konum</b>. Engellenenler\'de <b>akillikurye1.github.io</b> varsa dokun → <b>İzin ver</b>.',
     'Uygulamayı kapatıp yeniden aç ve Mesaiye başla\'ya bas.'
   ];
   return '<ol class="konum-adim">' + l.map(function (x) { return '<li>' + x + '</li>'; }).join('') + '</ol>';
@@ -1091,6 +1137,7 @@ eylemleriBagla({
   hakedisAc: function (el) { hakedisAc(el.getAttribute('data-id')); },
   hakedisOnay: function (el) { hakedisCevapla(el, true); },
   hakedisRed: function (el) { hakedisCevapla(el, false); },
+  izinKonum: izinKonum,
   izinKontrol: function () { izinEkrani(); if (izinAdimlari().bildirim) bildir('Bildirimler açık.'); else bildir('Bildirim hâlâ kapalı. Adımları uygulayıp tekrar dene.', null, null, 5000); },
   gAralik: function (el) { gecmisAralik(el.getAttribute('data-a')); S.g.veri = null; S.g.yukleniyor = false; sekmeCiz(); },
   gOzel: function () { gecmisAralik('ozel', val('gBas'), val('gBit')); S.g.veri = null; S.g.yukleniyor = false; sekmeCiz(); },
