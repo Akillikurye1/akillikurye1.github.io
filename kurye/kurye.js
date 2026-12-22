@@ -649,8 +649,8 @@ function baslaKonum(btn) {
   konumEkrani(r, 'Konumun alınıyor…');
   konumAl().then(function (k) {
     if (k.hata) {
-      konumHata(r, k.hata === 'izin' ? 'Konum izni verilmedi. Telefon ayarlarından bu uygulamaya konum izni ver, sonra tekrar dene.'
-        : 'Konumun bulunamadı. Konumun (GPS) açık mı? Açık bir yerde tekrar dene.');
+      konumHata(r, k.hata === 'izin' ? 'Telefonun bu uygulamaya konum izni vermiyor. Şu adımlarla aç, sonra Tekrar dene\'ye bas:'
+        : 'Konumun bulunamadı. Konumun (GPS) açık mı? Açık bir yerde tekrar dene.', k.hata === 'izin');
       return;
     }
     mesaiAc(k);
@@ -660,9 +660,26 @@ function konumEkrani(r, metin) {
   modalAc('<div class="alarm" data-zorunlu="1"><div class="zil" style="background:var(--ana-acik);color:var(--ana);animation:none">' + IK.konum + '</div>' +
     '<h2>' + esc(metin) + '</h2><p class="soluk">' + esc(r.ad) + (r.adres ? ' · ' + esc(r.adres) : '') + '</p><span class="donuyor" style="color:var(--ana)"></span></div>', { kapatma: true, alt: false });
 }
-function konumHata(r, metin) {
+/** Konum izni reddedilmişse telefonuna göre adım adım nasıl açılacağı */
+function iPhoneMu() { return /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1); }
+function konumIzinAdimlari() {
+  var l = iPhoneMu() ? [
+    '<b>Ayarlar → Gizlilik ve Güvenlik → Konum Servisleri</b> açık olsun.',
+    'Aynı sayfada aşağı in: <b>Safari Web Siteleri</b> → <b>Uygulamayı Kullanırken</b> seç, <b>Kesin Konum</b> açık olsun.',
+    '<b>Ayarlar → Safari → Konum</b> → <b>Sor</b> ya da <b>İzin Ver</b> seç.',
+    'Akıllı Kurye\'yi tamamen kapat (alttan yukarı kaydır), yeniden aç ve Mesaiye başla\'ya bas. Soru gelirse <b>İzin Ver</b> de.',
+    'Yine olmazsa ana ekrandaki simgeyi sil, Safari\'den tekrar <b>Ana Ekrana Ekle</b> yap.'
+  ] : [
+    'Telefonun <b>Konum (GPS)</b> açık olsun: ekranı yukarıdan aşağı çek, Konum\'a dokun.',
+    'Akıllı Kurye simgesine basılı tut → <b>Uygulama bilgisi → İzinler → Konum</b> → <b>Uygulamayı kullanırken izin ver</b>, <b>Tam konum</b> açık.',
+    'Simge yoksa Chrome\'da: <b>⋮ → Ayarlar → Site ayarları → Konum</b> → akillikurye1.github.io → <b>İzin ver</b>.',
+    'Uygulamayı kapatıp yeniden aç ve Mesaiye başla\'ya bas.'
+  ];
+  return '<ol class="konum-adim">' + l.map(function (x) { return '<li>' + x + '</li>'; }).join('') + '</ol>';
+}
+function konumHata(r, metin, izin) {
   modalAc('<div class="alarm gec"><div class="zil" style="animation:none">' + IK.konum + '</div><h2>Mesaiye başlayamadın</h2>' +
-    '<p class="soluk" style="color:var(--yazi)">' + esc(metin) + '</p>' +
+    '<p class="soluk" style="color:var(--yazi)">' + esc(metin) + '</p>' + (izin ? konumIzinAdimlari() : '') +
     '<p class="not-kucuk">' + esc(r.ad) + (r.adres ? ' · ' + esc(r.adres) : '') + '</p>' +
     '<div style="display:grid;gap:8px;margin-top:14px"><button class="btn sari" data-is="basla">' + IK.yenile + 'Tekrar dene</button>' +
     '<a class="btn ikincil" href="' + esc(yolTarifi(r)) + '" target="_blank" rel="noopener">' + IK.konum + 'Yol tarifi</a></div></div>', { alt: false });
