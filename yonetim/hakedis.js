@@ -145,9 +145,9 @@ function hakedisKitap(d, X, olusturma) {
   var HH = 'Haftalık Hakediş', hh = {}, hb = 3;
   yaz(hh, 0, 0, baslik);
   yaz(hh, 0, 1, 'Oluşturma: ' + (olusturma || '') + ' · Brüt = saat + paket kazancı · Net = brüt − ceza kesintisi' +
-    (d.mesailer.some(function (m) { return m.durum !== 'Onaylandı'; }) ? ' · Onay bekleyen mesailer dahil (sağdaki sütun)' : '') + (d.acik ? ' · ' + d.acik + ' mesai hâlâ açık, dahil değil' : ''));
+    (d.mesailer.some(function (m) { return m.durum !== 'Onaylandı'; }) ? ' · Paket sayısı bekleyen mesailer dahil (sağdaki sütun)' : '') + (d.acik ? ' · ' + d.acik + ' mesai hâlâ açık, dahil değil' : ''));
   var hBas = ['Kurye', 'Telefon', 'IBAN', 'Çalışma tipi', 'Fatura', 'Restoran', 'Çalıştığı gün', 'Saat', 'Paket', 'Çift paket', 'Saat kazancı', 'Paket kazancı',
-    'Brüt hakediş', 'Ceza kesintisi', 'NET HAKEDİŞ', 'Onay bekleyen mesai', 'Kurye onayı', 'Kurye No'];
+    'Brüt hakediş', 'Ceza kesintisi', 'NET HAKEDİŞ', 'Paket bekleyen mesai', 'Kurye onayı', 'Kurye No'];
   hBas.forEach(function (x, i) { yaz(hh, i, hb, x); });
   d.kuryeler.forEach(function (k, i) {
     var r = hb + 1 + i, R = r + 1, km = ms.filter(function (m) { return m.kuryeId === k.id; }), kk = kl.filter(function (x) { return x.kuryeId === k.id; });
@@ -250,7 +250,7 @@ function hakedisOnaySayfa() {
     (z.eksik ? '<span class="chip c-turuncu">' + z.eksik + ' kuryenin mesai onayı eksik</span>' : '') + '</div>';
   if (bit >= bugun) h += '<div class="oneri" style="margin:0 0 12px">Bu hafta henüz bitmedi. Hafta bitince göndermen daha doğru olur.</div>';
   h += gon.length ? '<button class="btn sari tam mt8" data-is="hoGonder" data-ids="' + esc(gon.map(function (x) { return x.kuryeId; }).join(',')) + '">' + IK.onay + gon.length + ' kuryeye onaya gönder</button>'
-    : l.length ? '<p class="not-kucuk">Gönderilecek yeni hakediş yok.' + (z.eksik ? ' Mesai onayı eksik kuryeler, mesaileri onaylanınca gönderilebilir.' : '') + '</p>' : '';
+    : l.length ? '<p class="not-kucuk">Gönderilecek yeni hakediş yok.' + (z.eksik ? ' Paket sayısı yazılmamış mesaisi olan kuryeler, paket yazılınca gönderilebilir.' : '') + '</p>' : '';
   if (!l.length) return h + '<div class="kart bos-mesaj">' + IK.cuzdan + 'Bu hafta mesai yok.</div>';
   var sira = function (x) { return x.kayit && x.kayit.durum === 'İtiraz etti' ? 0 : x.degisti ? 1 : (x.bekleyen || x.acik) ? 2 : !x.kayit ? 3 : x.kayit.durum === 'Onay bekliyor' ? 4 : 5; };
   l.sort(function (a, b) { return sira(a) - sira(b) || a.ad.localeCompare(b.ad, 'tr'); });
@@ -259,13 +259,13 @@ function hakedisOnaySayfa() {
       k.durum === 'İtiraz etti' ? '<span class="chip c-red">İtiraz etti</span>' : '<span class="chip c-bekliyor">Kuryenin onayında</span>';
     var r = '<div class="k-satir hk-y">' + avatar({ id: x.kuryeId, ad: x.ad }) + '<div class="govde"><b>' + esc(x.ad) + '</b><div class="alt">Net <b>' + tl(x.net) + '</b> · ' + saatF(x.sure) + ' · ' +
       sayiF(x.paket + x.cift) + ' paket' + (x.kesinti ? ' · ' + tl(x.kesinti) + ' kesinti' : '') + '</div><div class="chipler">' + chip +
-      (x.bekleyen ? '<span class="chip c-turuncu">' + x.bekleyen + ' mesai onay bekliyor</span>' : '') + (x.acik ? '<span class="chip c-turuncu">' + x.acik + ' mesai açık</span>' : '') +
+      (x.bekleyen ? '<span class="chip c-turuncu">' + x.bekleyen + ' mesai paket bekliyor</span>' : '') + (x.acik ? '<span class="chip c-turuncu">' + x.acik + ' mesai açık</span>' : '') +
       (x.degisti ? '<span class="chip c-turuncu">Gönderdikten sonra değişti (' + tl(k.net) + ' → ' + tl(x.net) + ')</span>' : '') +
       (k && k.cevap ? '<span class="soluk" style="font-size:12px">' + esc(k.cevap) + '</span>' : '') + '</div>';
     if (k && k.durum === 'İtiraz etti') r += '<div class="hk-itiraz"><b>Kuryenin itirazı:</b> ' + esc(k.neden) + '</div>' +
       '<div class="hk-cevap"><input id="hoNot_' + esc(x.kuryeId) + '" maxlength="300" placeholder="Kuryeye not (isteğe bağlı): ör. 12.12 paketi düzeltildi">' +
       '<button class="btn kucuk sari" data-is="hoTekrar" data-k="' + esc(x.kuryeId) + '"' + (x.bekleyen || x.acik ? ' disabled' : '') + '>Düzelttim, tekrar gönder</button></div>';
-    else if (x.bekleyen || x.acik) r += '<button class="metin-btn" data-is="sekme" data-s="onay" style="font-size:13px">Mesai onaylarına git</button>';
+    else if (x.bekleyen || x.acik) r += '<button class="metin-btn" data-is="sekme" data-s="onay" style="font-size:13px">Mesailere git</button>';
     else if (!k || x.degisti) r += '<button class="btn kucuk ikincil mt8" data-is="hoTekrar" data-k="' + esc(x.kuryeId) + '">' + (k ? 'Güncelini gönder' : 'Onaya gönder') + '</button>';
     if (k && k.gecmis) r += '<details class="hk-gecmis"><summary>Geçmiş</summary><pre>' + esc(k.gecmis) + '</pre></details>';
     return r + '</div></div>';
@@ -337,7 +337,7 @@ function hrListeSayfa() {
     if (on.onay) chips.push('<span class="chip c-onay">' + on.onay + '/' + n + ' onayladı</span>');
     if (on.bekliyor) chips.push('<span class="chip c-bekliyor">' + on.bekliyor + ' kuryenin onayında</span>');
     if (r.gonderilmedi) chips.push('<span class="chip c-pasif">' + r.gonderilmedi + ' gönderilmedi</span>');
-    if (r.bekleyen || r.acik) chips.push('<span class="chip c-turuncu">' + (r.bekleyen + r.acik) + ' mesai onayı eksik</span>');
+    if (r.bekleyen || r.acik) chips.push('<span class="chip c-turuncu">' + (r.bekleyen + r.acik) + ' mesai eksik</span>');
     chips.push(r.odenmedi > 0 ? '<span class="chip c-bekliyor">' + tl(r.odenmedi) + ' kuryelere ödenecek</span>' : r.odendi > 0 ? '<span class="chip c-onay">Kuryelere ödendi</span>' : '');
     return '<button class="hr-kart" data-is="hrAc" data-r="' + esc(r.id) + '"><div class="hr-bas"><b>' + esc(r.ad) + '</b>' + tahsilChip(r.tahsilat, r.isletme) + '</div>' +
       '<div class="hr-rakam"><div><span>Kurye</span><b>' + n + '</b></div><div><span>Çalışma</span><b>' + saatF(r.sure) + '</b></div><div><span>Paket</span><b>' + sayiF(r.paket + r.cift) + '</b></div>' +
@@ -374,12 +374,12 @@ function hrDetaySayfa(rid) {
       var r = '<div class="k-satir hk-y tik" data-is="hkCalisma" data-k="' + esc(x.kuryeId) + '" data-r="' + esc(rid) + '">' + avatar({ id: x.kuryeId, ad: x.ad }) + '<div class="govde"><div class="hr-k1"><b>' + esc(x.ad) + '</b><b>' + tl(x.net) + ' ›</b></div>' +
         '<div class="alt">' + x.gunSayisi + ' gün · ' + saatF(x.sure) + ' · ' + sayiF(x.paket + x.cift) + ' paket' + (x.kesinti ? ' · ' + tl(x.kesinti) + ' kesinti' : '') + '</div><div class="chipler">' + chip +
         (x.odenmedi > 0 ? '<span class="chip c-bekliyor">Ödenmedi</span>' : x.odendi > 0 ? '<span class="chip c-onay">Ödendi</span>' : '') +
-        (x.bekleyen ? '<span class="chip c-turuncu">' + x.bekleyen + ' mesai onay bekliyor</span>' : '') + (x.acik ? '<span class="chip c-turuncu">' + x.acik + ' mesai açık</span>' : '') +
+        (x.bekleyen ? '<span class="chip c-turuncu">' + x.bekleyen + ' mesai paket bekliyor</span>' : '') + (x.acik ? '<span class="chip c-turuncu">' + x.acik + ' mesai açık</span>' : '') +
         (x.degisti ? '<span class="chip c-turuncu">Gönderdikten sonra değişti (' + tl(k.net) + ' → ' + tl(x.net) + ')</span>' : '') + '</div>';
       if (k && k.durum === 'İtiraz etti') r += '<div class="hk-itiraz"><b>Kuryenin itirazı:</b> ' + esc(k.neden) + '</div>' +
         '<div class="hk-cevap"><input id="hoNot_' + esc(x.kuryeId) + '" maxlength="300" placeholder="Kuryeye not (isteğe bağlı)">' +
         '<button class="btn kucuk sari" data-is="hrTekrar" data-k="' + esc(x.kuryeId) + '"' + (x.bekleyen || x.acik ? ' disabled' : '') + '>Düzelttim, tekrar gönder</button></div>';
-      else if (x.bekleyen || x.acik) r += '<button class="metin-btn" data-is="sekme" data-s="onay" style="font-size:13px">Mesai onaylarına git</button>';
+      else if (x.bekleyen || x.acik) r += '<button class="metin-btn" data-is="sekme" data-s="onay" style="font-size:13px">Mesailere git</button>';
       else if (k && x.degisti) r += '<button class="btn kucuk ikincil mt8" data-is="hrTekrar" data-k="' + esc(x.kuryeId) + '">Güncelini gönder</button>';
       return r + '</div></div>';
     }).join('') + '</div>';
@@ -397,7 +397,7 @@ function hrDetaySayfa(rid) {
     '<dt class="cizgi">KDV hariç</dt><dd class="cizgi">' + tl(is.haric) + '</dd>' +
     '<dt>KDV (%' + is.kdvOran + ')</dt><dd>' + tl(is.kdv) + '</dd>' +
     '<dt class="buyuk">KDV dahil</dt><dd class="buyuk">' + tl(is.dahil) + '</dd></dl>' +
-    (is.bekleyen ? '<p class="oneri" style="margin:10px 0 0">' + is.bekleyen + ' mesai henüz onaylanmadı; onaylanınca tutar değişebilir.</p>' : '') +
+    (is.bekleyen ? '<p class="oneri" style="margin:10px 0 0">' + is.bekleyen + ' mesaide paket sayısı bekleniyor; yazılınca tutar değişebilir.</p>' : '') +
     '<div class="hr-tahsil">' + tahsilChip(th, is) + (th && th.alinma ? '<span class="soluk">' + esc(th.alinma) + '</span>' : th && th.gonderim ? '<span class="soluk">Gönderildi ' + esc(th.gonderim) + '</span>' : '') + '</div>' +
     '<div class="hr-dugmeler">' +
     '<button class="btn ikincil" data-is="hrLink" data-r="' + esc(rid) + '">' + IK.whatsapp + 'Ekstre linkini gönder</button>' +
@@ -436,7 +436,7 @@ eylemleriBagla({
     }
     var o = hrD(), b = mesgul(el, 'İşaretleniyor');
     api('odemeHepsi', token(), o.hafta, gunEkle(o.hafta, 6), o.rid, true).then(function (r) {
-      bildir(r.isaretlenen + ' mesai ödendi olarak işaretlendi (' + tl(r.tutar) + ').' + (r.bekleyen ? ' ' + r.bekleyen + ' mesai onay beklediği için işaretlenmedi.' : ''), null, null, 5000);
+      bildir(r.isaretlenen + ' mesai ödendi olarak işaretlendi (' + tl(r.tutar) + ').' + (r.bekleyen ? ' ' + r.bekleyen + ' mesaide paket sayısı beklendiği için işaretlenmedi.' : ''), null, null, 5000);
       hrYenile(); yukle(true);
     }).catch(function (e) { b(); if (!hataIsle(e)) bildir(hataMetni(e)); });
   },
@@ -552,7 +552,7 @@ function hrKuryeSayfa() {
     return '<div class="k-satir tik" data-is="hkCalisma" data-k="' + esc(x.kuryeId) + '" data-r="">' + avatar({ id: x.kuryeId, ad: x.ad }) + '<div class="govde"><div class="hr-k1"><b>' + esc(x.ad) + '</b><b>' + tl(x.net) + '</b></div>' +
       '<div class="alt">' + x.gunSayisi + ' gün · ' + saatF(x.sure) + ' · ' + sayiF(x.paket + x.cift) + ' paket' + (x.kesinti ? ' · ' + tl(x.kesinti) + ' kesinti' : '') + '</div><div class="chipler">' +
       (x.odenmedi > 0 ? '<span class="chip c-bekliyor">' + tl(x.odenmedi) + ' ödenecek</span>' : x.odendi > 0 ? '<span class="chip c-onay">Ödendi</span>' : '') +
-      (x.bekleyen ? '<span class="chip c-turuncu">' + x.bekleyen + ' mesai onay bekliyor</span>' : '') + (x.acik ? '<span class="chip c-turuncu">' + x.acik + ' mesai açık</span>' : '') + '</div></div>' +
+      (x.bekleyen ? '<span class="chip c-turuncu">' + x.bekleyen + ' mesai paket bekliyor</span>' : '') + (x.acik ? '<span class="chip c-turuncu">' + x.acik + ' mesai açık</span>' : '') + '</div></div>' +
       '<div class="sag">' + IK.ok.replace('<svg', '<svg width="20" height="20" style="color:var(--gri2)"') + '</div></div>';
   }).join('') + '</div>';
   return h;

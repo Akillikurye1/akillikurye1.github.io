@@ -421,3 +421,11 @@ body.yonetim{padding-bottom:40px}
 .hkc-satir small{display:block;font-size:12.5px;color:var(--gri)}
 .hkc-satir .sag{text-align:right;display:flex;flex-direction:column;align-items:flex-end;gap:4px}
 .hkc-satir .chip{font-size:11px;padding:2px 7px}
+
+/* Mesailer: onay adımı yok, tek sütun kart */
+.okart.tek{grid-template-columns:minmax(0,1fr)}
+.okart.tek>*{grid-column:1}
+.okart.red{opacity:.75;background:#FFF8F8}
+.okart .bilgi .chip{font-size:11px;padding:2px 7px;vertical-align:1px}
+.m-grup{display:flex;justify-content:space-between;align-items:baseline;margin:16px 2px 8px;font-size:14.5px}
+.m-grup span{font-size:12.5px;color:var(--gri)}

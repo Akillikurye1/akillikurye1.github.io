@@ -181,3 +181,4 @@ body.kurye{padding-bottom:var(--alt)}
 .konum-adim li{padding-left:4px}
 .konum-adim b{font-weight:700;display:inline;font-size:inherit;margin:0}
 .izin-yardim .konum-adim{font-size:13px;color:inherit;margin:8px 0 2px;gap:6px}
+.wa-onizleme{text-align:left;white-space:pre-wrap;background:#E7F8EE;border:1px solid #BFE8CF;border-radius:12px;padding:12px 14px;margin:12px 0 0;font:500 14.5px/1.55 inherit;font-family:inherit;color:var(--yazi)}

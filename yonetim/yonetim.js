@@ -86,7 +86,7 @@ function ciz() {
   var d = Y.veri; if (!d) return;
   var y = window.scrollY;
   var sorun = takipListesi().filter(function (t) { return t.sorun; }).length;
-  var sekmeler = [['canli', 'Bugün', IK.canli, sorun], ['vardiya', 'Vardiyalar', IK.takvim, 0], ['onay', 'Onaylar', IK.onay, bekleyenler().length],
+  var sekmeler = [['canli', 'Bugün', IK.canli, sorun], ['vardiya', 'Vardiyalar', IK.takvim, 0], ['onay', 'Mesailer', IK.onay, bekleyenler().length],
     ['kurye', 'Kuryeler', IK.kullanicilar, yeniKayitlar().length], ['restoran', 'Restoranlar', IK.restoran, 0], ['takip', 'Takip', IK.dosya, d.izinBekleyen || 0], ['rapor', 'Raporlar', IK.cuzdan, d.hakedisItiraz || 0]];
   var h = '<div class="y-bas"><div class="ic">' + logoHtml(d.ayar.firma && d.ayar.firma !== 'Akıllı Kurye' ? d.ayar.firma.toLocaleUpperCase('tr') + ' · YÖNETİM' : 'YÖNETİM PANELİ') +
     '<div class="ust-sag"><button class="ikon-btn" data-is="yenile" aria-label="Yenile" title="Yenile">' + IK.yenile + '</button>' +
@@ -106,14 +106,13 @@ function ciz() {
   }).join('') + '</div></nav>';
   $app.innerHTML = h;
   window.scrollTo(0, y);
-  topluBar();
 }
 function avatar(k, boyut) {
   return '<div class="av" style="background:' + kuryeRengi(k.id || k.kuryeId) + (boyut ? ';width:' + boyut + 'px;height:' + boyut + 'px' : '') + '">' + esc(basHarfler(k.ad || k.kurye)) + '</div>';
 }
 function mesaiChip(durum, odeme) {
   var c = { 'Mesaide': 'c-acik', 'Onay bekliyor': 'c-bekliyor', 'Onaylandı': 'c-onay', 'Reddedildi': 'c-red' }[durum] || 'c-pasif';
-  return '<span class="chip ' + c + '">' + esc(durum) + '</span>' + (durum === 'Onaylandı' && odeme === 'Ödendi' ? ' <span class="chip c-odendi">Ödendi</span>' : '');
+  return '<span class="chip ' + c + '">' + esc(durum === 'Onay bekliyor' ? 'Paket bekleniyor' : durum) + '</span>' + (durum === 'Onaylandı' && odeme === 'Ödendi' ? ' <span class="chip c-odendi">Ödendi</span>' : '');
 }
 function ikinciNoDugme(k) {
   if (!k || !k.tel2) return '';
@@ -314,21 +313,52 @@ function vardiyaDuzenle(id) {
 }
 
 /* ================================================================= */
-/* Onaylar                                                            */
+/* Mesailer: biten mesai kendiliğinden onaylı sayılır.                */
+/* Yönetici yalnız yanlışı düzeltir ya da geçersizi reddeder.         */
 /* ================================================================= */
+var MG_ON = {};
+/** Seçilen günün biten mesaileri (yüklü aralık dışındaysa sunucudan çekilir) */
+function mesaiGunListe(t) {
+  var bitti = function (m) { return m.tarih === t && (m.durum === 'Onaylandı' || m.durum === 'Reddedildi'); };
+  if (t >= Y.bas && t <= Y.bit) return Y.veri.mesailer.filter(bitti);
+  var c = MG_ON[t];
+  if (c && (c.yuk || Date.now() - c.zaman < 60000)) return c.veri;
+  MG_ON[t] = { yuk: true, veri: c ? c.veri : null, zaman: 0 };
+  api('yoneticiVeri', token(), t, t).then(function (r) {
+    MG_ON[t] = { yuk: false, veri: r.mesailer.filter(bitti), zaman: Date.now() };
+    if (Y.sekme === 'onay' && !modalAcik()) ciz();
+  }).catch(function (e) {
+    MG_ON[t] = { yuk: false, veri: c ? c.veri : [], zaman: 0 };
+    if (!hataIsle(e, false)) bildir(hataMetni(e));
+  });
+  return MG_ON[t].veri;
+}
+function mGunSec(t) { Y.mGun = t; ciz(); window.scrollTo(0, 0); }
 function onaySayfa() {
-  var d = Y.veri, b = bekleyenler(), ac = aciklar();
-  var h = '<div class="b-bas"><h1>Onay bekleyen mesailer</h1><span class="chip c-bekliyor">' + b.length + '</span></div>' +
-    '<p class="soluk">Kuryenin giriş-çıkış saatini ve yazdığı paket sayısını kontrol et. Gerekirse düzeltip onayla; kazanç onaydan sonra kuryeye yansır.</p>';
-  if (!b.length) h += '<div class="kart bos-mesaj">' + IK.tikDaire + 'Onay bekleyen mesai yok.</div>';
+  var b = bekleyenler(), ac = aciklar();
+  if (!Y.mGun) Y.mGun = isGunu();
+  var t = Y.mGun, l = mesaiGunListe(t);
+  var h = '<div class="b-bas"><h1>Mesailer</h1></div>' +
+    '<p class="soluk">Kurye mesaiyi bitirince saati ve paketleri kendiliğinden kazancına işlenir. Yanlış olanı <b>Düzelt</b>, geçersiz olanı <b>Reddet</b>.</p>';
+  if (b.length) {
+    var hepsiPaket = b.every(function (m) { return m.paketBekliyor; });
+    h += '<h2 style="margin-top:14px">' + (hepsiPaket ? 'Paket sayısı bekleniyor' : 'Bekleyen mesailer') + ' <span class="chip c-bekliyor">' + b.length + '</span></h2>' +
+      '<p class="soluk">' + (hepsiPaket ? 'Bu mesailer otomatik kapandı. Kurye paket sayısını yazınca kendiliğinden işlenir; istersen Düzelt\'ten sen gir.'
+        : 'Eski sürümden kalan mesailer birkaç dakika içinde kendiliğinden işlenir. Hemen işlemek için Düzelt → Kaydet.') + '</p>' +
+      b.map(mesaiKartHtml).join('');
+  }
+  h += '<div style="margin-top:14px">' + gunNavHtml(t, 'mGun') + '</div>';
+  if (l === null) h += '<div class="yukleniyor"><span class="donuyor"></span></div>';
+  else if (!l.length) h += '<div class="kart bos-mesaj">' + IK.tikDaire + 'Bu gün biten mesai yok.</div>';
   else {
-    var hepsi = b.every(function (m) { return Y.secili[m.id]; });
-    var tutar = b.reduce(function (x, m) { return x + (+m.toplam || 0); }, 0);
-    h += '<div class="onay-ust"><button class="btn sari" data-is="hepsiniOnayla" data-n="' + b.length + '">' + IK.tik + 'Tümünü onayla (' + b.length + ')</button>' +
-      '<span>' + b.length + ' mesai · ' + tl(tutar) + '</span></div>';
-    h += '<div class="tumu-sec"><label><input type="checkbox" data-is="tumunuSec"' + (hepsi ? ' checked' : '') + '>Tek tek seçmek için: tümünü seç</label></div>';
-    h += b.map(onayKartHtml).join('');
-    h += '<div id="topluBar"></div>';
+    var on = l.filter(function (m) { return m.durum === 'Onaylandı'; }), red = l.length - on.length;
+    var tutar = on.reduce(function (x, m) { return x + (+m.toplam || 0); }, 0);
+    h += '<div class="onay-ust"><span><b>' + l.length + '</b> mesai · ' + tl(tutar) + (red ? ' · <span style="color:var(--hata)">' + red + ' reddedildi</span>' : '') + '</span></div>';
+    var rl = {};
+    l.slice().sort(function (x, y) { return x.giris < y.giris ? -1 : 1; }).forEach(function (m) { var k = m.restoranId || ''; (rl[k] = rl[k] || []).push(m); });
+    restoranGrupla(l).forEach(function (g) {
+      h += '<div class="m-grup"><b>' + esc(g.ad) + '</b><span>' + g.l.length + ' mesai</span></div>' + (rl[g.id] || []).map(mesaiKartHtml).join('');
+    });
   }
   if (ac.length) {
     h += '<h2 class="mt" style="margin-top:22px">Açık mesailer</h2><p class="soluk">Çıkış yapmayı unutan kuryenin mesaisini buradan kapatabilirsin.</p>';
@@ -340,17 +370,19 @@ function onaySayfa() {
   }
   return h;
 }
-function onayKartHtml(m) {
-  var k = kurye(m.kuryeId) || { id: m.kuryeId, ad: m.kurye }, tol = Y.veri.ayar.tolerans;
-  return '<div class="okart' + (Y.secili[m.id] ? ' secili' : '') + '"><div class="cb"><input type="checkbox" data-is="sec" data-id="' + esc(m.id) + '"' + (Y.secili[m.id] ? ' checked' : '') + ' aria-label="Seç"></div>' +
-    '<div class="ust"><b>' + esc(k.ad) + '</b><span class="tutar">' + tl(m.toplam) + '</span></div>' +
-    '<div class="bilgi"><b>' + esc(tarihUzun(m.tarih)) + '</b> · ' + esc(m.giris.slice(11)) + '–' + esc(m.cikis.slice(11)) + ' · <b>' + sureF(m.sure) + '</b> · <b>' + (m.paketBekliyor ? 'paket yazılmadı' : sayiF(m.paket) + ' paket' + (m.cift ? ' (' + m.cift + ' çift)' : '')) + '</b><br>' +
-    (m.restoran ? esc(m.restoran) + (m.girisMesafe !== null ? ' (' + m.girisMesafe + ' m)' : '') + ' · ' : '') +
+function mesaiKartHtml(m) {
+  var k = kurye(m.kuryeId) || { id: m.kuryeId, ad: m.kurye }, tol = Y.veri.ayar.tolerans, red = m.durum === 'Reddedildi';
+  return '<div class="okart tek' + (red ? ' red' : '') + '">' +
+    '<div class="ust"><b>' + esc(k.ad) + '</b><span class="tutar">' + (red ? '<s>' + tl(m.toplam) + '</s>' : tl(m.toplam)) + '</span></div>' +
+    '<div class="bilgi">' + (red ? '<span class="chip c-red">Reddedildi</span> ' : m.durum === 'Onay bekliyor' ? '<span class="chip c-bekliyor">Paket bekleniyor</span> ' : m.odeme === 'Ödendi' ? '<span class="chip c-odendi">Ödendi</span> ' : '') +
+    '<b>' + esc(tarihUzun(m.tarih)) + '</b> · ' + esc(m.giris.slice(11)) + '–' + esc(m.cikis.slice(11)) + ' · <b>' + sureF(m.sure) + '</b> · <b>' + (m.paketBekliyor ? 'paket yazılmadı' : sayiF(m.paket) + ' paket' + (m.cift ? ' (' + m.cift + ' çift)' : '')) + '</b><br>' +
+    (m.restoran ? esc(m.restoran) + (m.girisMesafe !== null && m.girisMesafe !== '' ? ' (' + m.girisMesafe + ' m)' : '') + ' · ' : '') +
     (m.vardiya ? 'Vardiya ' + esc(m.vardiya.split(' ')[1] || '') + (m.gecikme > tol ? ' · <span style="color:var(--hata);font-weight:700">' + m.gecikme + ' dk geç</span>' : ' · zamanında') : 'Vardiya dışı mesai') +
     ' · ' + saatH(m.sure) + ' × ' + tl(m.saatlik) + ' + ' + (m.cift ? '(' + m.paket + ' + ' + m.cift + ' çift)' : m.paket) + ' × ' + tl(m.paketUcret) + '</div>' +
     (m.otoKapandi ? '<div class="not" style="color:#9A3E00"><b>Otomatik kapandı</b> (' + esc(m.otoKapandi.slice(11)) + '): kurye mesaiyi bitirmedi, çıkış ' + (m.vardiya ? 'vardiya bitişi' : 'üst sınır') + ' olarak yazıldı.' +
-      (m.paketBekliyor ? ' Kurye paket sayısını henüz yazmadı; bekleyebilir ya da Düzelt\'ten sen girebilirsin.' : '') + '</div>' : '') +
+      (m.paketBekliyor ? ' Kurye paket sayısını henüz yazmadı.' : '') + '</div>' : '') +
     (m.kuryeNot ? '<div class="not">Kurye notu: ' + esc(m.kuryeNot) + '</div>' : '') +
+    (m.not ? '<div class="not" style="background:#F1F4F8;color:var(--gri)">Senin notun: ' + esc(m.not) + '</div>' : '') +
     (function () {
       var ol = mesaiOlaylari(m).filter(function (o) { return o.durum !== 'Uyarı' || o.tur === 'uzak'; });
       if (!ol.length) return '';
@@ -358,17 +390,17 @@ function onayKartHtml(m) {
         return '<div>' + olayChip(o) + ' <span>' + esc(o.aciklama) + '</span>' + (o.tur === 'erken' && o.durum === 'Eksi' ? ' <button class="metin-btn" data-is="olaySay" data-id="' + esc(o.id) + '" data-d="Sayılmaz">İzin ver</button>' : '') + '</div>';
       }).join('') + '</div>';
     })() +
-    '<div class="dugmeler"><button class="btn kucuk yesil" data-is="mOnayla" data-id="' + esc(m.id) + '">' + IK.tik + 'Onayla</button>' +
-    '<button class="btn kucuk ikincil" data-is="mDuzenle" data-id="' + esc(m.id) + '">' + IK.kalem + 'Düzelt</button>' +
-    '<button class="btn kucuk kirmizi-cizgi" data-is="mReddet" data-id="' + esc(m.id) + '">Reddet</button></div></div>';
+    '<div class="dugmeler"><button class="btn kucuk ikincil" data-is="mDuzenle" data-id="' + esc(m.id) + '">' + IK.kalem + 'Düzelt</button>' +
+    (red ? '<button class="btn kucuk ikincil" data-is="mGeriAl" data-id="' + esc(m.id) + '">' + IK.yenile + 'Reddi geri al</button>'
+      : '<button class="btn kucuk kirmizi-cizgi" data-is="mReddet" data-id="' + esc(m.id) + '">Reddet</button>') + '</div></div>';
 }
-function topluBar() {
-  var el = document.getElementById('topluBar'); if (!el) return;
-  var n = Object.keys(Y.secili).length;
-  el.innerHTML = n ? '<div class="toplu-bar"><span><b>' + n + '</b> mesai seçili</span><button class="btn kucuk sari" data-is="topluOnay">' + IK.tik + 'Seçilenleri onayla</button></div>' : '';
+function mesaiBul(id) {
+  var m = Y.veri.mesailer.filter(function (x) { return x.id === id; })[0];
+  if (m) return m;
+  Object.keys(MG_ON).some(function (t) { m = (MG_ON[t].veri || []).filter(function (x) { return x.id === id; })[0]; return !!m; });
+  return m;
 }
 function restoranBul(id) { return id && Y.veri ? restoran(id) || null : null; }
-function mesaiBul(id) { return Y.veri.mesailer.filter(function (m) { return m.id === id; })[0]; }
 function mesaiDuzenle(id) {
   var m = mesaiBul(id); if (!m) return;
   var k = kurye(m.kuryeId) || { id: m.kuryeId, ad: m.kurye }, acik = m.durum === 'Mesaide';
@@ -396,9 +428,8 @@ function mesaiDuzenle(id) {
     '<label for="mNot">Yönetici notu <span class="soluk" style="font-weight:500">(kurye görür)</span></label><input id="mNot" maxlength="300" value="' + esc(m.not) + '">' +
     (m.girisKonum || m.restoran ? '<p class="not-kucuk">' + (m.restoran ? esc(m.restoran) + (m.girisMesafe !== null ? ': girişte restorana ' + m.girisMesafe + ' m uzaktaydı. ' : '. ') : '') +
       (m.girisKonum ? 'Giriş konumu: <a href="https://www.google.com/maps/search/?api=1&query=' + esc(m.girisKonum) + '" target="_blank" rel="noopener">haritada aç</a>' : '') + '</p>' : '') +
-    '<button class="btn yesil mt" type="button" data-is="mKaydet" data-d="Onaylandı">' + IK.tik + (m.durum === 'Onaylandı' ? 'Kaydet (onaylı)' : 'Onayla') + '</button>' +
-    '<div class="iki mt8"><button class="btn ikincil" type="button" data-is="mKaydet" data-d="">Onaylamadan kaydet</button>' +
-    '<button class="btn kirmizi-cizgi" type="button" data-is="mKaydet" data-d="Reddedildi">Reddet</button></div>' +
+    '<button class="btn yesil mt" type="button" data-is="mKaydet" data-d="Onaylandı">' + IK.tik + (acik ? 'Mesaiyi kapat ve kaydet' : m.durum === 'Reddedildi' ? 'Kaydet ve reddi geri al' : 'Kaydet') + '</button>' +
+    (m.durum === 'Reddedildi' ? '' : '<button class="btn kirmizi-cizgi mt8" type="button" data-is="mKaydet" data-d="Reddedildi">Reddet</button>') +
     (m.durum === 'Onaylandı' ? '<button class="btn ikincil mt8" type="button" data-is="odemeTek" data-id="' + esc(m.id) + '" data-o="' + (m.odeme === 'Ödendi' ? '0' : '1') + '">' + IK.cuzdan + (m.odeme === 'Ödendi' ? 'Ödenmedi olarak işaretle' : 'Ödendi olarak işaretle') + '</button>' : '') +
     (acik && m.terkZaman ? '<button class="btn yesil mt8" type="button" data-is="terkIptal" data-id="' + esc(m.id) + '">' + IK.tik + 'İzinsiz terki iptal et, vardiyaya geri al</button>' : '') +
     (!acik && m.odeme !== 'Ödendi' && m.tarih >= gunEkle(tarihStr(), -1) ? '<button class="btn ikincil mt8" type="button" data-is="mYenidenAc" data-id="' + esc(m.id) + '">' + IK.oynat + 'Mesaiyi yeniden aç (yanlışlıkla bitirildiyse)</button>' : '') +
@@ -423,14 +454,14 @@ function mesaiKaydet(durum, btn) {
   var g = { giris: val('mGiris'), cikis: val('mCikis'), paket: val('mPaket'), saatlik: val('mSaatlik'), paketUcret: val('mPu'), not: val('mNot') };
   if (document.getElementById('mCift')) g.cift = val('mCift');
   if (m.paketBekliyor && durum === 'Onaylandı' && String(g.paket) === '0' && !Y.sifirOnay) {
-    Y.sifirOnay = true; hataGoster(document.getElementById('mHata'), new Error('Kurye paket sayısını yazmadı. 0 paketle onaylamak için tekrar dokun ya da paket sayısını gir.')); return;
+    Y.sifirOnay = true; hataGoster(document.getElementById('mHata'), new Error('Kurye paket sayısını yazmadı. 0 paketle kaydetmek için tekrar dokun ya da paket sayısını gir.')); return;
   }
   Y.sifirOnay = false;
   if (durum) g.durum = durum;
   var b = mesgul(btn, 'Kaydediliyor…');
   api('mesaiGuncelle', token(), m.id, g).then(function (r) {
     modalKapat(); delete Y.secili[m.id];
-    bildir(r.durum === 'Onaylandı' ? m.kurye + ' · ' + tl(r.toplam) + ' onaylandı.' : r.durum === 'Reddedildi' ? 'Mesai reddedildi.' : 'Kaydedildi.');
+    MG_ON = {}; bildir(r.durum === 'Reddedildi' ? 'Mesai reddedildi.' : m.kurye + ' · ' + tl(r.toplam) + ' kaydedildi.');
     hepsiniYenile();
   }).catch(function (er) { b(); if (!hataIsle(er, false)) hataGoster(document.getElementById('mHata'), er); });
 }
@@ -1336,35 +1367,17 @@ eylemleriBagla({
       b(); bildir(r.eklenen + ' vardiya kopyalandı' + (r.atlanan ? ', ' + r.atlanan + ' tanesi atlandı' : '') + '.'); vardiyaYukle(); yukle(true);
     }).catch(function (er) { b(); if (!hataIsle(er, false)) bildir(hataMetni(er)); });
   },
-  // onaylar
-  sec: function (el) { var id = el.getAttribute('data-id'); if (el.checked) Y.secili[id] = 1; else delete Y.secili[id]; el.closest('.okart').classList.toggle('secili', el.checked); topluBar(); },
-  tumunuSec: function (el) { bekleyenler().forEach(function (m) { if (el.checked) Y.secili[m.id] = 1; else delete Y.secili[m.id]; }); ciz(); },
-  hepsiniOnayla: function (el) {
-    var ids = bekleyenler().map(function (m) { return m.id; });
-    if (!ids.length) return;
-    if (el.getAttribute('data-onay') !== '1') {
-      el.setAttribute('data-onay', '1'); el.innerHTML = IK.tik + ids.length + ' mesai onaylansın mı? Tekrar dokun';
-      setTimeout(function () { if (document.body.contains(el) && el.getAttribute('data-onay') === '1') { el.removeAttribute('data-onay'); el.innerHTML = IK.tik + 'Tümünü onayla (' + ids.length + ')'; } }, 5000);
-      return;
-    }
-    var b = mesgul(el, 'Onaylanıyor…');
-    api('topluOnayla', token(), ids).then(function (n) { Y.secili = {}; bildir(n + ' mesai onaylandı.'); hepsiniYenile(); })
-      .catch(function (er) { b(); if (!hataIsle(er, false)) bildir(hataMetni(er)); });
-  },
-  topluOnay: function (el) {
-    var ids = Object.keys(Y.secili), b = mesgul(el, 'Onaylanıyor…');
-    api('topluOnayla', token(), ids).then(function (n) { Y.secili = {}; bildir(n + ' mesai onaylandı.'); hepsiniYenile(); })
-      .catch(function (er) { b(); if (!hataIsle(er, false)) bildir(hataMetni(er)); });
-  },
-  mOnayla: function (el) {
+  // mesailer
+  mGun: function (el) { mGunSec(gunKaydir(Y.mGun, el)); },
+  mGeriAl: function (el) {
     var m = mesaiBul(el.getAttribute('data-id')), b = mesgul(el, '');
-    api('mesaiGuncelle', token(), m.id, { durum: 'Onaylandı' }).then(function (r) { delete Y.secili[m.id]; bildir(m.kurye + ' · ' + tl(r.toplam) + ' onaylandı.'); hepsiniYenile(); })
+    api('mesaiGuncelle', token(), m.id, { durum: 'Onaylandı' }).then(function (r) { MG_ON = {}; bildir(m.kurye + ' · ' + tl(r.toplam) + ' geri alındı, kazancına işlendi.'); hepsiniYenile(); })
       .catch(function (er) { b(); if (!hataIsle(er, false)) bildir(hataMetni(er)); });
   },
   mReddet: function (el) {
     if (el.getAttribute('data-onay') !== '1') { el.setAttribute('data-onay', '1'); el.textContent = 'Emin misin? Dokun'; return; }
     var m = mesaiBul(el.getAttribute('data-id')), b = mesgul(el, '');
-    api('mesaiGuncelle', token(), m.id, { durum: 'Reddedildi' }).then(function () { delete Y.secili[m.id]; bildir('Mesai reddedildi.'); hepsiniYenile(); })
+    api('mesaiGuncelle', token(), m.id, { durum: 'Reddedildi' }).then(function () { MG_ON = {}; bildir('Mesai reddedildi.'); hepsiniYenile(); })
       .catch(function (er) { b(); if (!hataIsle(er, false)) bildir(hataMetni(er)); });
   },
   mDuzenle: function (el) { mesaiDuzenle(el.getAttribute('data-id')); },

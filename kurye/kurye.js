@@ -474,7 +474,7 @@ function gecmisYukle() {
 }
 function mesaiChip(m) {
   var c = { 'Mesaide': 'c-acik', 'Onay bekliyor': 'c-bekliyor', 'Onaylandı': 'c-onay', 'Reddedildi': 'c-red' }[m.durum] || 'c-pasif';
-  return '<span class="chip ' + c + '">' + esc(m.durum) + '</span>' + (m.durum === 'Onaylandı' && m.odeme === 'Ödendi' ? '<span class="chip c-odendi">Ödendi</span>' : '') +
+  return '<span class="chip ' + c + '">' + esc(m.durum === 'Onay bekliyor' ? 'Paket bekleniyor' : m.durum) + '</span>' + (m.durum === 'Onaylandı' && m.odeme === 'Ödendi' ? '<span class="chip c-odendi">Ödendi</span>' : '') +
     (m.paketBekliyor ? '<span class="chip c-red">Paket sayısı bekleniyor</span>' : m.otoKapandi ? '<span class="chip c-turuncu">Otomatik kapandı</span>' : '');
 }
 function kazancSayfa() {
@@ -491,9 +491,9 @@ function kazancSayfa() {
   if (S.g.hata && !r) return h + '<div class="hata-mesaj">' + esc(S.g.hata) + '</div>';
   if (!r || S.g.yukleniyor) return h + '<div class="yukleniyor"><span class="donuyor"></span></div>';
   var t = r.toplam;
-  h += '<div class="istat"><div class="kutu sari tam"><div class="e">Onaylanan kazanç</div><div class="d" style="font-size:30px">' + tl(t.onayli) + '</div>' +
+  h += '<div class="istat"><div class="kutu sari tam"><div class="e">Kazanç</div><div class="d" style="font-size:30px">' + tl(t.onayli) + '</div>' +
     '<div class="a">' + (t.odenen ? tl(t.odenen) + ' ödendi · ' : '') + tl(t.odenmemis) + ' ödenecek</div></div>' +
-    '<div class="kutu"><div class="e">Onay bekleyen</div><div class="d">' + tl(t.bekleyen) + '</div><div class="a">yönetici onaylayınca eklenir</div></div>' +
+    '<div class="kutu"><div class="e">Paket bekleyen</div><div class="d">' + tl(t.bekleyen) + '</div><div class="a">paket sayını yazınca eklenir</div></div>' +
     '<div class="kutu"><div class="e">Çalışma</div><div class="d">' + saatF(t.sure) + '</div><div class="a">' + t.mesai + ' mesai</div></div>' +
     '<div class="kutu"><div class="e">Paket</div><div class="d">' + sayiF(t.paket) + '</div><div class="a">' + tl(t.paketKazanc) + '</div></div>' +
     '<div class="kutu"><div class="e">Saat kazancı</div><div class="d">' + tl(t.saatKazanc) + '</div><div class="a">' + tl(r.ucret.saatlik) + ' / saat</div></div></div>';
@@ -517,13 +517,14 @@ function mesaiDetay(id) {
     h += '<div class="satir"><div class="sol"><b>Saat ücreti</b><span>' + saatH(m.sure) + ' × ' + tl(m.saatlik) + '</span></div><div class="sag">' + tl(m.saatKazanc) + '</div></div>';
     h += '<div class="satir"><div class="sol"><b>Paket ücreti</b><span>' + (m.paketBekliyor ? 'Paket sayını henüz yazmadın' : paketHesapMetni(m.paket, m.cift, m.paketUcret) +
       (m.bildirilenPaket !== m.paket || m.bildirilenCift !== m.cift ? ' · sen ' + m.bildirilenPaket + (m.bildirilenCift ? ' + ' + m.bildirilenCift + ' çift' : '') + ' yazmıştın' : '')) + '</span></div><div class="sag">' + tl(m.paketKazanc) + '</div></div>';
-    h += '<div class="satir toplam"><div class="sol"><b>Toplam</b><span>' + (m.durum === 'Onaylandı' ? (m.odeme === 'Ödendi' ? 'Ödendi' : 'Onaylandı, ödeme bekliyor') : m.durum === 'Reddedildi' ? 'Reddedildi, kazanca eklenmez' : 'Yönetici onayı bekleniyor') + '</span></div><div class="sag" style="font-size:20px">' + tl(m.toplam) + '</div></div>';
+    h += '<div class="satir toplam"><div class="sol"><b>Toplam</b><span>' + (m.durum === 'Onaylandı' ? (m.odeme === 'Ödendi' ? 'Ödendi' : 'Onaylandı, ödeme bekliyor') : m.durum === 'Reddedildi' ? 'Reddedildi, kazanca eklenmez' : 'Paket sayını yazınca kazancına eklenir') + '</span></div><div class="sag" style="font-size:20px">' + tl(m.toplam) + '</div></div>';
   }
   h += '</div>';
   if (m.otoKapandi) h += '<p class="not-kucuk">Mesaiyi bitirmediğin için ' + esc(m.otoKapandi.slice(11)) + '\'de kendiliğinden kapandı; çıkış saatin ' + (m.vardiya ? 'vardiya bitişi' : 'üst sınır') + ' olarak yazıldı.</p>';
   if (m.paketBekliyor) h += '<button class="btn sari mt" data-is="paketYazAc" data-id="' + esc(m.id) + '">' + IK.paket + 'Paket sayını yaz</button>';
   if (m.kuryeNot) h += '<p class="not-kucuk"><b>Notun:</b> ' + esc(m.kuryeNot) + '</p>';
   if (m.not) h += '<div class="bilgi-bant mt" style="margin-bottom:0"><b>Yönetici notu:</b> ' + esc(m.not) + '</div>';
+  if (m.durum === 'Onaylandı') h += '<button class="btn ikincil mt" data-is="mesaiPaylas" data-id="' + esc(m.id) + '">' + IK.whatsapp + 'Gruba WhatsApp mesajı gönder</button>';
   modalAc(h);
 }
 
@@ -762,8 +763,8 @@ function bitirAc() {
     paketAlanHtml(a.ciftPaket, a.ciftKm) +
     '<label for="bNot">Not <span class="soluk" style="font-weight:500">(isteğe bağlı)</span></label><textarea id="bNot" maxlength="300" placeholder="Örneğin: 2 paket iade edildi"></textarea>' +
     '<div class="hesap" id="bHesap"></div>' +
-    '<button class="btn ' + (erkenMi ? 'kirmizi' : 'sari') + ' mt" type="submit">' + IK.tikDaire + (erkenMi ? 'Erken çık ve onaya gönder' : 'Mesaiyi bitir ve onaya gönder') + '</button><div id="bHata"></div>' +
-    '<p class="not-kucuk">Çalışma saatin ve paket sayın yönetici onayından sonra kazancına eklenir.</p></form>');
+    '<button class="btn ' + (erkenMi ? 'kirmizi' : 'sari') + ' mt" type="submit">' + IK.tikDaire + (erkenMi ? 'Erken çık ve mesaiyi bitir' : 'Mesaiyi bitir') + '</button><div id="bHata"></div>' +
+    '<p class="not-kucuk">Çalışma saatin ve paket sayın hemen kazancına eklenir. Yanlış yazarsan yöneticin düzeltir. Bitirince gruba göndereceğin WhatsApp mesajı hazırlanır.</p></form>');
   function hesap() {
     var pc = paketOku(), s = (simdi() - a.girisMs) / 60000;
     var sk = s / 60 * a.saatlik, pk = (pc.p + pc.c) * a.paketUcret;
@@ -782,10 +783,31 @@ function bitirAc() {
     api('mesaiBitir', token(), String(pc.p), document.getElementById('bNot').value, nd ? nd.value : '', String(pc.c)).then(function (m) {
       modalKapat();
       S.veri.acik = null; S.g.veri = null;
-      bildir('Mesain bitti: ' + sureF(m.sure) + ', ' + m.paket + ' paket' + (m.cift ? ' (' + m.cift + ' çift)' : '') + '. Onaya gönderildi.', null, null, 5000);
+      mesaiPaylasAc(m);
       yukle(true);
     }).catch(function (er) { b(); if (!hataIsle(er, false)) hataGoster(document.getElementById('bHata'), er); });
   });
+}
+/* --- Mesai bitince gruba WhatsApp mesajı: ad soyad, restoran, saat, paket, uzak paket --- */
+function mesaiWaMetni(m) {
+  var dk = +m.sure || 0, r = (S.veri.restoranlar || {})[m.restoranId];
+  var l = ['*Mesai bitti*', '👤 ' + S.veri.kurye.ad];
+  if (m.restoran) l.push('🏪 ' + m.restoran);
+  var gun = ['Pazar', 'Pazartesi', 'Salı', 'Çarşamba', 'Perşembe', 'Cuma', 'Cumartesi'][new Date(m.tarih + 'T12:00:00').getDay()];
+  l.push('📅 ' + String(m.tarih).split('-').reverse().join('.') + ' ' + gun);
+  l.push('🕐 ' + String(m.giris || '').slice(11, 16) + ' – ' + String(m.cikis || '').slice(11, 16) + ' (' + sureF(dk) + ')');
+  l.push('📦 Paket: ' + (+m.paket || 0));
+  if (+m.cift) l.push('🛵 Uzak paket' + (r && r.ciftKm ? ' (' + r.ciftKm + ' km+)' : '') + ': ' + m.cift);
+  return l.join('\n');
+}
+function mesaiPaylasAc(m) {
+  var metin = mesaiWaMetni(m);
+  modalAc('<div class="alarm"><div class="zil" style="background:#E7F8EE;color:var(--yesil);animation:none">' + IK.tikDaire + '</div>' +
+    '<h2>Mesain bitti</h2><p class="soluk">Kazancına eklendi. Şimdi bu mesajı WhatsApp\'ta restoranın grubuna gönder:</p>' +
+    '<pre class="wa-onizleme">' + esc(metin) + '</pre>' +
+    '<div style="display:grid;gap:8px;margin-top:14px"><a class="btn yesil" target="_blank" rel="noopener" data-is="paylasildi" href="https://wa.me/?text=' + encodeURIComponent(metin) + '">' + IK.whatsapp + 'WhatsApp\'ta gruba gönder</a>' +
+    '<button class="btn ikincil" data-is="modalKapat">Kapat</button></div>' +
+    '<p class="not-kucuk">WhatsApp açılınca restoranın grubunu seç ve gönder.</p></div>', { alt: false });
 }
 function paketDegistir(n, id) {
   var inp = document.getElementById(id || 'bPaket'); if (!inp) return;
@@ -825,11 +847,11 @@ function paketYazAc(id) {
   if (!m) return;
   modalAc('<h2>Paket sayını yaz</h2><p class="soluk">' + esc(tarihUzun(m.tarih)) + ' · ' + esc(m.giris.slice(11)) + '–' + esc(m.cikis.slice(11)) + ' · <b>' + sureF(m.sure) + '</b>' +
     (m.restoran ? '<br>' + esc(m.restoran) : '') + '</p>' +
-    '<div class="bilgi-bant">Mesaiyi bitirmediğin için kendiliğinden kapandı. Bu mesaide attığın paketleri yaz; yönetici onaylayınca kazancına eklenir.</div>' +
+    '<div class="bilgi-bant">Mesaiyi bitirmediğin için kendiliğinden kapandı. Bu mesaide attığın paketleri yaz; kaydedince kazancına eklenir.</div>' +
     '<form id="fPaketYaz" novalidate>' + paketAlanHtml(m.ciftPaket, m.ciftKm) +
     '<label for="bNot">Not <span class="soluk" style="font-weight:500">(isteğe bağlı)</span></label><textarea id="bNot" maxlength="300" placeholder="Örneğin: mesaiyi bitirmeyi unuttum"></textarea>' +
     '<div class="hesap" id="bHesap"></div>' +
-    '<button class="btn sari mt" type="submit">' + IK.tikDaire + 'Kaydet ve onaya gönder</button><div id="bHata"></div></form>');
+    '<button class="btn sari mt" type="submit">' + IK.tikDaire + 'Kaydet</button><div id="bHata"></div></form>');
   function hesap() {
     var pc = paketOku(), sk = m.sure / 60 * m.saatlik, pk = (pc.p + pc.c) * m.paketUcret;
     document.getElementById('bHesap').innerHTML = 'Tahmini kazanç: <b>' + tl(sk + pk) + '</b><br><span style="font-weight:500">' +
@@ -846,7 +868,7 @@ function paketYazAc(id) {
       modalKapat();
       S.veri.paketBekleyen = (S.veri.paketBekleyen || []).filter(function (x) { return x.id !== m.id; });
       S.g.veri = null;
-      bildir(y.paket + ' paket' + (y.cift ? ' (' + y.cift + ' çift)' : '') + ' kaydedildi. Onaya gönderildi.', null, null, 4000);
+      mesaiPaylasAc(y);
       if (S.sekme === 'kazanc') sekmeCiz();
       tazele(); yukle(true);
     }).catch(function (er) { b(); if (!hataIsle(er, false)) hataGoster(document.getElementById('bHata'), er); });
@@ -1106,6 +1128,11 @@ eylemleriBagla({
     modalKapat(); tazele();
     bildir(t === 'donuyor' ? 'Restorana döndüğün bildirildi.' : 'Teslimatta olduğun bildirildi. Kolay gelsin!');
     api('uzakCevap', token(), t).catch(function (e) { if (!hataIsle(e, false)) bildir(hataMetni(e)); });
+  },
+  paylasildi: function () { setTimeout(function () { modalKapat(); }, 600); return true; },
+  mesaiPaylas: function (el) {
+    var id = el.getAttribute('data-id'), m = (S.g.veri ? S.g.veri.mesailer : []).filter(function (x) { return x.id === id; })[0];
+    if (m) mesaiPaylasAc(m);
   },
   restoranSec: function (el) {
     S.secRid = el.getAttribute('data-r');

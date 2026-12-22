@@ -270,7 +270,8 @@ function mesaiBitir(token, paketGirdi, notGirdi, erkenNeden, ciftGirdi) {
     var m = DB.tum('mesailer').filter(function (x) { return x.kuryeId === k.id && x.durum === MD.ACIK; })[0];
     if (!m) throw new Error('Açık mesain yok. Otomatik kapandıysa paket sayını ana sayfadan yaz.');
     var pc = paketCift_(m.restoranId, paketGirdi, ciftGirdi);
-    var d = { cikis: trZaman_(z), bildirilenPaket: pc.paket, paket: pc.paket, bildirilenCift: pc.cift, cift: pc.cift, durum: MD.BEKLIYOR, kuryeNot: alan_(notGirdi, 300) };
+    // Biten mesai kendiliğinden onaylı sayılır; yönetici yalnız yanlışı düzeltir ya da reddeder
+    var d = { cikis: trZaman_(z), bildirilenPaket: pc.paket, paket: pc.paket, bildirilenCift: pc.cift, cift: pc.cift, durum: MD.ONAY, onayZamani: trZaman_(z), kuryeNot: alan_(notGirdi, 300) };
     d.sure = Math.max(0, Math.round((z - zamanMs_(m.giris)) / 60000));
     // Vardiya bitmeden çıkış: yönetici izin vermezse "izinsiz terk" sayılır
     var v = m.vardiyaId ? DB.tum('vardiyalar').filter(function (x) { return x.id === m.vardiyaId; })[0] : null;
@@ -296,7 +297,7 @@ function paketYaz(token, id, paketGirdi, ciftGirdi, notGirdi) {
     if (!m) throw new Error('Mesai bulunamadı.');
     if (m.paketBekliyor !== 'Evet' || m.durum !== MD.BEKLIYOR) throw new Error('Bu mesainin paket sayısı zaten yazılmış.');
     var pc = paketCift_(m.restoranId, paketGirdi, ciftGirdi);
-    var d = { bildirilenPaket: pc.paket, paket: pc.paket, bildirilenCift: pc.cift, cift: pc.cift, paketBekliyor: '' };
+    var d = { bildirilenPaket: pc.paket, paket: pc.paket, bildirilenCift: pc.cift, cift: pc.cift, paketBekliyor: '', durum: MD.ONAY, onayZamani: trZaman_(simdi_()) };
     var not = alan_(notGirdi, 300);
     if (not) d.kuryeNot = not;
     hesapla_(m, d);
@@ -536,7 +537,7 @@ function mesaiGuncelle(token, id, g) {
     if (cikis) {
       if (zamanMs_(cikis) - zamanMs_(giris) > 24 * 3600000) throw new Error('Bir mesai 24 saatten uzun olamaz.');
       d.sure = Math.round((zamanMs_(cikis) - zamanMs_(giris)) / 60000);
-      if (m.durum === MD.ACIK) { d.durum = MD.BEKLIYOR; if (d.paket === undefined) d.paket = sayi_(m.paket); }
+      if (m.durum === MD.ACIK) { d.durum = MD.ONAY; d.onayZamani = trZaman_(z); if (d.paket === undefined) d.paket = sayi_(m.paket); }
     }
     if (g.durum) {
       if ([MD.ONAY, MD.RED, MD.BEKLIYOR].indexOf(g.durum) < 0) throw new Error('Geçersiz durum.');
@@ -801,6 +802,14 @@ function disiplinDenetim_() {
     DB.tum('olaylar').forEach(function (x) { var_[x.anahtar] = x; });
     var mes = DB.tum('mesailer');
     mes.forEach(function (m) { if (m.vardiyaId) bagli[m.vardiyaId] = m; });
+    // Onay adımı yok: paket sayısı yazılmış her biten mesai onaylı sayılır (eski bekleyenler de)
+    mes.forEach(function (m) {
+      if (m.durum !== MD.BEKLIYOR || m.paketBekliyor === 'Evet') return;
+      var od = { durum: MD.ONAY, onayZamani: trZaman_(z) };
+      hesapla_(m, od);
+      DB.guncelle('mesailer', m.id, od);
+      m.durum = MD.ONAY;
+    });
     // Vardiyalar: gelmedi ve uyarılara cevapsız
     DB.tum('vardiyalar').forEach(function (v) {
       if (v.tarih < gunEkle_(bugun, -2) || v.tarih > bugun || !v.kuryeId || v.durum) return;

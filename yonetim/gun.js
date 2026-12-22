@@ -137,4 +137,5 @@ document.addEventListener('change', function (e) {
   var hedef = el.getAttribute('data-gun');
   if (hedef === 'bgGun') { bgGunSec(el.value); }
   else if (hedef === 'vGun') { vGunSec(el.value); }
+  else if (hedef === 'mGun') { mGunSec(el.value); }
 });
