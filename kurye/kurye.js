@@ -795,7 +795,8 @@ function mesaiWaMetni(m) {
   if (m.restoran) l.push('🏪 ' + m.restoran);
   var gun = ['Pazar', 'Pazartesi', 'Salı', 'Çarşamba', 'Perşembe', 'Cuma', 'Cumartesi'][new Date(m.tarih + 'T12:00:00').getDay()];
   l.push('📅 ' + String(m.tarih).split('-').reverse().join('.') + ' ' + gun);
-  l.push('🕐 ' + String(m.giris || '').slice(11, 16) + ' – ' + String(m.cikis || '').slice(11, 16) + ' (' + sureF(dk) + ')');
+  l.push('🕐 Giriş–çıkış: ' + String(m.giris || '').slice(11, 16) + ' – ' + String(m.cikis || '').slice(11, 16));
+  l.push('⏱️ Toplam çalışma: ' + sureF(dk) + ' (' + saatH(dk).replace(' sa', ' saat') + ')');
   l.push('📦 Paket: ' + (+m.paket || 0));
   if (+m.cift) l.push('🛵 Uzak paket' + (r && r.ciftKm ? ' (' + r.ciftKm + ' km+)' : '') + ': ' + m.cift);
   return l.join('\n');
